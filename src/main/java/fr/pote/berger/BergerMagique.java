@@ -6,15 +6,18 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.BoundingBox;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,28 +36,53 @@ public class BergerMagique extends JavaPlugin implements Listener {
         getCommand("berger").setExecutor(this);
     }
 
-    // /berger : fait apparaître le berger magique à ta position (op uniquement par défaut)
+    // /berger : fait apparaître le berger magique à ta position (tout le monde par défaut)
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (!(sender instanceof Player joueur)) {
             sender.sendMessage("Commande réservée aux joueurs.");
             return true;
         }
-        joueur.getWorld().spawn(joueur.getLocation(), Villager.class, villageois -> {
-            villageois.setProfession(Villager.Profession.SHEPHERD);
-            villageois.setVillagerLevel(1);
-            villageois.customName(Component.text(getConfig().getString("nom", "Berger magique")));
-            villageois.setCustomNameVisible(true);
-            villageois.setAI(false);          // il ne bouge plus
-            villageois.setInvulnerable(true); // on ne peut pas le tuer
-            villageois.setPersistent(true);   // il ne despawn jamais
-            PersistentDataContainer pdc = villageois.getPersistentDataContainer();
-            pdc.set(cleBerger, PersistentDataType.BYTE, (byte) 1);
-            pdc.set(cleEchanges, PersistentDataType.INTEGER, 0);
-            villageois.setRecipes(recettesDebut());
-        });
+        joueur.getWorld().spawn(joueur.getLocation(), Villager.class, this::transformer);
         joueur.sendMessage("Berger magique créé.");
         return true;
+    }
+
+    // Transforme un villageois (nouveau ou existant) en berger magique
+    private void transformer(Villager villageois) {
+        villageois.setProfession(Villager.Profession.SHEPHERD);
+        villageois.setVillagerLevel(1);
+        villageois.setVillagerExperience(0);
+        villageois.customName(Component.text(getConfig().getString("nom", "Berger magique")));
+        villageois.setCustomNameVisible(true);
+        villageois.setAI(false);          // il ne bouge plus
+        villageois.setInvulnerable(true); // on ne peut pas le tuer
+        villageois.setPersistent(true);   // il ne despawn jamais
+        PersistentDataContainer pdc = villageois.getPersistentDataContainer();
+        pdc.set(cleBerger, PersistentDataType.BYTE, (byte) 1);
+        pdc.set(cleEchanges, PersistentDataType.INTEGER, 0);
+        villageois.setRecipes(recettesDebut());
+    }
+
+    // Pose d'un bloc de sculk à côté d'un villageois : il devient berger magique
+    @EventHandler
+    public void onPose(BlockPlaceEvent e) {
+        Material bloc = Material.matchMaterial(getConfig().getString("bloc-metier", "SCULK"));
+        if (bloc == null || e.getBlockPlaced().getType() != bloc) return;
+        if (!e.getPlayer().hasPermission("berger.creer")) return;
+
+        BoundingBox zone = e.getBlockPlaced().getBoundingBox().expand(1.0);
+        int n = 0;
+        for (Entity ent : e.getBlockPlaced().getWorld().getNearbyEntities(zone, x -> x instanceof Villager)) {
+            Villager v = (Villager) ent;
+            if (!v.isAdult()) continue;
+            if (v.getPersistentDataContainer().has(cleBerger, PersistentDataType.BYTE)) continue;
+            transformer(v);
+            n++;
+        }
+        if (n > 0) {
+            e.getPlayer().sendMessage(Component.text("Le villageois est devenu berger magique."));
+        }
     }
 
     // Échanges de départ : un trade de berger tout simple

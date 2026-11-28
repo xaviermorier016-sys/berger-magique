@@ -8,5 +8,8 @@ commands:
     permission: berger.spawn
 permissions:
   berger.spawn:
-    description: Permet de faire apparaître le berger magique
-    default: op
+    description: Permet d'utiliser /berger pour faire apparaître le berger magique
+    default: true
+  berger.creer:
+    description: Permet de transformer un villageois en posant un bloc de sculk à côté
+    default: true

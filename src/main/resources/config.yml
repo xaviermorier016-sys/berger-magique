@@ -1,6 +1,9 @@
 # Nom affiché au-dessus du villageois
 nom: "Berger magique"
 
+# Bloc à poser à côté d'un villageois pour le transformer en berger magique
+bloc-metier: SCULK
+
 # Nombre d'échanges à faire avec lui pour qu'il passe maître
 echanges-pour-maitre: 5
 
