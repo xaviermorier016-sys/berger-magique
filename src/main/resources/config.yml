@@ -4,21 +4,20 @@
 # =====================================================================
 
 # ---------------------------------------------------------------------
-#  Berger magique
+#  Orbital-strike-cannone
 # ---------------------------------------------------------------------
 
 # Nom affiché au-dessus du villageois
 # (codes couleur avec & : &c rouge, &6 or, &e jaune, &a vert, &b cyan, &l gras)
-nom: "&6Berger magique"
+nom: "&6Orbital-strike-cannone"
 
-# Bloc à poser à côté d'un villageois adulte pour le transformer en berger magique
+# tututulu marstenshtapenne
 bloc-metier: CALIBRATED_SCULK_SENSOR
 
-# Nombre d'échanges à faire avec lui pour qu'il passe maître (0 = maître tout de suite)
+# Nombre d'échanges de br avec lui pour qu'il passe maître (0 = maître tout de suite)
 echanges-pour-maitre: 0
 
-# Objets que le maître donne en stack complet contre 1 bloc de terre.
-# Ajoute n'importe quel nom d'objet Minecraft en MAJUSCULES.
+# Ajoute n'importe quel nom d'objet Minecraft en MAJUSCULES aprt si tu t'appele Yinouf (Elmix).
 blocs:
   - STONE
   - OAK_LOG
@@ -30,7 +29,7 @@ blocs:
   - OBSIDIAN
   - NETHERITE_BLOCK
   - NETHERITE_UPGRADE_SMITHING_TEMPLATE
-  - SENTRY_ARMOR_TRIM_SMITHING_TEMPLATE
+  - SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE
 
 # Échanges spéciaux, illimités, une fois le berger maître.
 #   donne          : objet reçu par le joueur
@@ -44,9 +43,6 @@ echanges-speciaux:
 
 # ---------------------------------------------------------------------
 #  Orbital Strike Cannon
-#  Craft : canne à pêche au centre + 8 TNT autour (table de craft).
-#  Clic droit : la canne se casse et des TNT tombent du ciel sur le bloc visé.
-#  V2 : un canon (au centre) + 8 TNT autour donne l'Orbital Strike Cannon V2.
 # ---------------------------------------------------------------------
 
 # Noms des objets (mêmes codes couleur avec &)
@@ -64,8 +60,8 @@ canon-hauteur: 40          # hauteur de départ des TNT au-dessus du point visé
 canon-puissance: 4         # puissance d'une explosion (4 = TNT normal, maximum 15)
 
 # Canon V2 : plus de TNT, plus larges, plus puissantes
-canon-v2-nombre-tnt: 400   # maximum 500
-canon-v2-rayon: 20
+canon-v2-nombre-tnt: 500   # maximum 500
+canon-v2-rayon: 40
 canon-v2-hauteur: 50
 canon-v2-puissance: 8
 
