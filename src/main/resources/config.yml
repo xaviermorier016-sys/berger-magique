@@ -1,8 +1,17 @@
+# =====================================================================
+#  BergerMagique : tous les réglages du plugin sont dans ce fichier.
+#  Après une modification : redémarre le serveur (ou /reload confirm).
+# =====================================================================
+
+# ---------------------------------------------------------------------
+#  Berger magique
+# ---------------------------------------------------------------------
+
 # Nom affiché au-dessus du villageois
 nom: "Berger magique"
 
-# Bloc à poser à côté d'un villageois pour le transformer en berger magique
-bloc-metier: SCULK
+# Bloc à poser à côté d'un villageois adulte pour le transformer en berger magique
+bloc-metier: CALIBRATED_SCULK_SENSOR
 
 # Nombre d'échanges à faire avec lui pour qu'il passe maître (0 = maître tout de suite)
 echanges-pour-maitre: 0
@@ -22,24 +31,87 @@ blocs:
   - NETHERITE_UPGRADE_SMITHING_TEMPLATE
   - SENTRY_ARMOR_TRIM_SMITHING_TEMPLATE
 
-# Orbital Strike Cannon : canne à pêche au centre + 8 TNT autour (table de craft).
-# Clic droit : la canne se casse et des TNT tombent du ciel sur le bloc visé.
+# Échanges spéciaux, illimités, une fois le berger maître.
+#   donne          : objet reçu par le joueur
+#   contre         : objet payé par le joueur
+#   nombre-donne   : (facultatif) quantité reçue, par défaut un stack complet
+#   nombre-contre  : (facultatif) quantité payée, par défaut 1
+# Duplicateur de TNT : 1 canne à pêche -> 1 stack de TNT
+echanges-speciaux:
+  - donne: TNT
+    contre: FISHING_ROD
+
+# ---------------------------------------------------------------------
+#  Orbital Strike Cannon
+#  Craft : canne à pêche au centre + 8 TNT autour (table de craft).
+#  Clic droit : la canne se casse et des TNT tombent du ciel sur le bloc visé.
+#  V2 : un canon (au centre) + 8 TNT autour donne l'Orbital Strike Cannon V2.
+# ---------------------------------------------------------------------
+
+# Canon normal
 canon-nombre-tnt: 200      # maximum 200
 canon-rayon: 12            # étalement autour du point visé, en blocs
 canon-hauteur: 40          # hauteur de départ des TNT au-dessus du point visé
+canon-puissance: 4         # puissance d'une explosion (4 = TNT normal, maximum 15)
+
+# Canon V2 : plus de TNT, plus larges, plus puissantes
+canon-v2-nombre-tnt: 400   # maximum 500
+canon-v2-rayon: 20
+canon-v2-hauteur: 50
+canon-v2-puissance: 8
 
 # Explosions du canon : true = comme de vrais TNT (casse les blocs / blesse les joueurs),
 # false = aucun dégât. À régler selon ce que veut le propriétaire du serveur.
 canon-casse-les-blocs: true
 canon-degats-joueurs: true
 
-# /rtp : téléportation aléatoire, uniquement dans la dimension où tu te trouves
-rtp-rayon: 5000            # distance maximale depuis le centre de la bordure du monde
+# ---------------------------------------------------------------------
+#  /rtp : téléportation aléatoire, uniquement dans la dimension où tu te trouves
+#  (Overworld -> Overworld, Nether -> Nether, End -> End)
+# ---------------------------------------------------------------------
+rtp-rayon-overworld: 5000  # distance maximale depuis le centre de la bordure
+rtp-rayon-nether: 1000
+rtp-rayon-end: 80          # grande île centrale de l'End (le reste est du vide)
 rtp-delai-secondes: 3      # attente entre deux /rtp
 
-# Combat : après avoir frappé un joueur (ou en avoir reçu un coup),
-# plus aucune commande pendant ce nombre de secondes
+# ---------------------------------------------------------------------
+#  Combat
+# ---------------------------------------------------------------------
+
+# Après avoir frappé un joueur (ou en avoir reçu un coup),
+# plus aucune commande pendant ce nombre de secondes (les admins sont exemptés)
 combat-secondes: 30
+
+# true = si un joueur se déconnecte pendant un combat, il meurt et lâche son inventaire
+anti-deco-combat: true
+
+# Anti attribute swap : true = un coup avec une masse ou une lance est annulé s'il
+# est donné juste après un changement d'objet dans la barre rapide
+bloquer-attribute-swap: true
+attribute-swap-delai-ms: 150   # fenêtre de blocage, en millisecondes
+
+# ---------------------------------------------------------------------
+#  Wardens
+# ---------------------------------------------------------------------
 
 # true = aucun warden ne peut apparaître
 desactiver-wardens: true
+
+# ---------------------------------------------------------------------
+#  Économie de RAM (sans changer le gameplay)
+# ---------------------------------------------------------------------
+
+# Nombre maximum d'êtres vivants par chunk pour les apparitions naturelles et
+# les élevages (0 = désactivé). Les spawners, villageois et golems ne sont pas touchés.
+optimisation-max-entites-par-chunk: 40
+
+# Supprime les objets restés par terre plus de N secondes (0 = désactivé).
+# Le jeu les supprime tout seul à 300 s, donc 240 change très peu de choses.
+optimisation-objets-au-sol-secondes: 240
+
+# ---------------------------------------------------------------------
+#  Anti x-ray
+#  Cela se règle dans Paper, pas dans ce plugin : voir
+#  config/paper-world-defaults.yml  ->  anticheat -> anti-xray
+#  (enabled: true, engine-mode: 2), puis redémarrer le serveur.
+# ---------------------------------------------------------------------

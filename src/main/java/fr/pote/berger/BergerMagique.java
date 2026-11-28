@@ -21,11 +21,14 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.entity.Villager;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockPlaceEvent;
@@ -34,11 +37,15 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantRecipe;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -63,8 +70,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleEchanges;
     private NamespacedKey cleCanon;
     private NamespacedKey cleTnt;
+    private NamespacedKey cleRecetteCanon;
 
     private final Map<UUID, Long> dernierRtp = new HashMap<>();
+    private final Map<UUID, Long> dernierChangementArme = new HashMap<>();
     private final Map<UUID, Long> enCombatJusqua = new HashMap<>();
     private final Map<String, BossBar> barres = new HashMap<>();
 
@@ -78,6 +87,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cleEchanges = new NamespacedKey(this, "echanges");
         cleCanon = new NamespacedKey(this, "canon_orbital");
         cleTnt = new NamespacedKey(this, "tnt_orbital");
+        cleRecetteCanon = new NamespacedKey(this, "orbital_strike_cannon");
 
         fichierDonnees = new File(getDataFolder(), "donnees.yml");
         donnees = YamlConfiguration.loadConfiguration(fichierDonnees);
@@ -90,6 +100,12 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
 
         // Met à jour les chronos (barres de boss) toutes les secondes
         getServer().getScheduler().runTaskTimer(this, this::majChronos, 20L, 20L);
+
+        // Économie de RAM : supprime les objets restés trop longtemps au sol
+        int secondesObjets = getConfig().getInt("optimisation-objets-au-sol-secondes", 240);
+        if (secondesObjets > 0) {
+            getServer().getScheduler().runTaskTimer(this, () -> nettoyerObjets(secondesObjets), 20L * 30, 20L * 30);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -166,7 +182,11 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // Cherche un endroit sûr au hasard dans le même monde que le joueur
     private Location trouverEmplacement(World monde) {
         ThreadLocalRandom hasard = ThreadLocalRandom.current();
-        int rayon = getConfig().getInt("rtp-rayon", 5000);
+        int rayon = switch (monde.getEnvironment()) {
+            case NETHER -> getConfig().getInt("rtp-rayon-nether", 1000);
+            case THE_END -> getConfig().getInt("rtp-rayon-end", 80);
+            default -> getConfig().getInt("rtp-rayon-overworld", 5000);
+        };
         WorldBorder bordure = monde.getWorldBorder();
         double demiBordure = bordure.getSize() / 2.0 - 16;
         int max = (int) Math.min(rayon, Math.max(demiBordure, 0));
@@ -369,7 +389,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // Combat : plus de commandes pendant X secondes après avoir frappé un joueur
     // ------------------------------------------------------------------
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onCoup(EntityDamageByEntityEvent e) {
         if (!(e.getEntity() instanceof Player victime)) return;
         Entity source = e.getDamager();
@@ -403,6 +423,22 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         enCombatJusqua.remove(e.getEntity().getUniqueId());
     }
 
+    // Anti-déco en combat : si un joueur quitte pendant un combat, il meurt et lâche son inventaire
+    @EventHandler
+    public void onDepart(PlayerQuitEvent e) {
+        Player joueur = e.getPlayer();
+        UUID id = joueur.getUniqueId();
+        Long fin = enCombatJusqua.remove(id);
+        dernierRtp.remove(id);
+        dernierChangementArme.remove(id);
+
+        boolean enCombat = fin != null && fin > System.currentTimeMillis();
+        if (enCombat && getConfig().getBoolean("anti-deco-combat", true) && !getServer().isStopping()) {
+            joueur.setHealth(0.0);
+            Bukkit.broadcast(Component.text(joueur.getName() + " s'est déconnecté en plein combat !", NamedTextColor.RED));
+        }
+    }
+
     // ------------------------------------------------------------------
     // Wardens désactivés
     // ------------------------------------------------------------------
@@ -410,6 +446,62 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     @EventHandler
     public void onApparition(CreatureSpawnEvent e) {
         if (e.getEntityType() == EntityType.WARDEN && getConfig().getBoolean("desactiver-wardens", true)) {
+            e.setCancelled(true);
+            return;
+        }
+
+        // Économie de RAM : on limite le nombre d'êtres vivants par chunk
+        // pour les apparitions naturelles et les élevages (pas les spawners, villageois ni golems)
+        int max = getConfig().getInt("optimisation-max-entites-par-chunk", 40);
+        if (max <= 0) return;
+        CreatureSpawnEvent.SpawnReason raison = e.getSpawnReason();
+        if (raison != CreatureSpawnEvent.SpawnReason.NATURAL && raison != CreatureSpawnEvent.SpawnReason.BREEDING) return;
+        if (e.getEntityType() == EntityType.VILLAGER || e.getEntityType() == EntityType.IRON_GOLEM) return;
+
+        int nombre = 0;
+        for (Entity ent : e.getLocation().getChunk().getEntities()) {
+            if (ent instanceof LivingEntity && !(ent instanceof Player)) nombre++;
+        }
+        if (nombre >= max) e.setCancelled(true);
+    }
+
+    // Supprime les objets au sol plus vieux que le nombre de secondes donné
+    private void nettoyerObjets(int secondes) {
+        for (World monde : getServer().getWorlds()) {
+            for (Item objet : monde.getEntitiesByClass(Item.class)) {
+                if (objet.getTicksLived() > secondes * 20) objet.remove();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Anti attribute swap (masse / lance)
+    // ------------------------------------------------------------------
+
+    private boolean masseOuLance(ItemStack objet) {
+        if (objet == null) return false;
+        String nom = objet.getType().name();
+        return nom.equals("MACE") || nom.endsWith("_SPEAR");
+    }
+
+    // On retient le moment où le joueur change d'objet en impliquant une masse ou une lance
+    @EventHandler
+    public void onChangementObjet(PlayerItemHeldEvent e) {
+        if (!getConfig().getBoolean("bloquer-attribute-swap", true)) return;
+        PlayerInventory inv = e.getPlayer().getInventory();
+        if (masseOuLance(inv.getItem(e.getPreviousSlot())) || masseOuLance(inv.getItem(e.getNewSlot()))) {
+            dernierChangementArme.put(e.getPlayer().getUniqueId(), System.currentTimeMillis());
+        }
+    }
+
+    // Un coup donné quelques millisecondes après ce changement est annulé
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCoupArme(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player attaquant)) return;
+        Long dernier = dernierChangementArme.get(attaquant.getUniqueId());
+        if (dernier == null) return;
+        long delai = getConfig().getLong("attribute-swap-delai-ms", 150);
+        if (System.currentTimeMillis() - dernier < delai) {
             e.setCancelled(true);
         }
     }
@@ -440,10 +532,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         }
     }
 
-    // Pose d'un bloc de sculk à côté d'un villageois : il devient berger magique
+    // Pose du bloc-métier (capteur sculk calibré par défaut) à côté d'un villageois : il devient berger magique
     @EventHandler
     public void onPose(BlockPlaceEvent e) {
-        Material bloc = Material.matchMaterial(getConfig().getString("bloc-metier", "SCULK"));
+        Material bloc = Material.matchMaterial(getConfig().getString("bloc-metier", "CALIBRATED_SCULK_SENSOR"));
         if (bloc == null || e.getBlockPlaced().getType() != bloc) return;
         if (!e.getPlayer().hasPermission("berger.creer")) return;
 
@@ -483,7 +575,26 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             r.addIngredient(new ItemStack(Material.DIRT, 1));
             liste.add(r);
         }
+
+        // Échanges spéciaux (config : echanges-speciaux), par exemple une canne à pêche contre un stack de TNT
+        for (Map<?, ?> m : getConfig().getMapList("echanges-speciaux")) {
+            Material donne = Material.matchMaterial(String.valueOf(m.get("donne")));
+            Material contre = Material.matchMaterial(String.valueOf(m.get("contre")));
+            if (donne == null || contre == null || !donne.isItem() || !contre.isItem()) {
+                getLogger().warning("Échange spécial invalide dans la config : " + m);
+                continue;
+            }
+            int nbDonne = Math.max(1, Math.min(entier(m.get("nombre-donne"), donne.getMaxStackSize()), donne.getMaxStackSize()));
+            int nbContre = Math.max(1, Math.min(entier(m.get("nombre-contre"), 1), contre.getMaxStackSize()));
+            MerchantRecipe r = new MerchantRecipe(new ItemStack(donne, nbDonne), 0, Integer.MAX_VALUE, false);
+            r.addIngredient(new ItemStack(contre, nbContre));
+            liste.add(r);
+        }
         return liste;
+    }
+
+    private int entier(Object valeur, int parDefaut) {
+        return valeur instanceof Number n ? n.intValue() : parDefaut;
     }
 
     // Compte les échanges ; au bout de N, le berger passe maître
@@ -513,19 +624,47 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // Orbital Strike Cannon
     // ------------------------------------------------------------------
 
-    // Recette : canne à pêche au centre, 8 TNT autour
-    private void ajouterRecetteCanon() {
+    // Crée un canon : niveau 1 = Orbital Strike Cannon, niveau 2 = Orbital Strike Cannon V2
+    private ItemStack creerCanon(int niveau) {
         ItemStack canon = new ItemStack(Material.FISHING_ROD);
         ItemMeta meta = canon.getItemMeta();
-        meta.displayName(Component.text("Orbital Strike Cannon").decoration(TextDecoration.ITALIC, false));
-        meta.getPersistentDataContainer().set(cleCanon, PersistentDataType.BYTE, (byte) 1);
+        Component nom = niveau >= 2
+                ? Component.text("Orbital Strike Cannon V2", NamedTextColor.GOLD)
+                : Component.text("Orbital Strike Cannon", NamedTextColor.RED);
+        meta.displayName(nom.decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(cleCanon, PersistentDataType.BYTE, (byte) niveau);
         canon.setItemMeta(meta);
+        return canon;
+    }
 
-        ShapedRecipe recette = new ShapedRecipe(new NamespacedKey(this, "orbital_strike_cannon"), canon);
+    // 0 = pas un canon, 1 = canon, 2 = canon V2
+    private int niveauCanon(ItemStack objet) {
+        if (objet == null || objet.getType() != Material.FISHING_ROD || !objet.hasItemMeta()) return 0;
+        Byte niveau = objet.getItemMeta().getPersistentDataContainer().get(cleCanon, PersistentDataType.BYTE);
+        return niveau == null ? 0 : niveau;
+    }
+
+    // Recette : canne à pêche au centre, 8 TNT autour.
+    // Si l'objet du centre est déjà un canon, le résultat devient le canon V2 (voir onPreparationCraft).
+    private void ajouterRecetteCanon() {
+        ShapedRecipe recette = new ShapedRecipe(cleRecetteCanon, creerCanon(1));
         recette.shape("TTT", "TRT", "TTT");
         recette.setIngredient('T', Material.TNT);
         recette.setIngredient('R', Material.FISHING_ROD);
         getServer().addRecipe(recette);
+    }
+
+    @EventHandler
+    public void onPreparationCraft(PrepareItemCraftEvent e) {
+        if (!(e.getRecipe() instanceof ShapedRecipe recette) || !recette.getKey().equals(cleRecetteCanon)) return;
+        ItemStack[] grille = e.getInventory().getMatrix();
+        if (grille.length < 9) return;
+        int niveau = niveauCanon(grille[4]);
+        if (niveau == 1) {
+            e.getInventory().setResult(creerCanon(2));   // canon + 8 TNT = canon V2
+        } else if (niveau >= 2) {
+            e.getInventory().setResult(null);            // la V2 ne s'améliore plus
+        }
     }
 
     // Clic droit avec le canon : il se casse et des TNT tombent du ciel sur le bloc visé
@@ -534,8 +673,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         if (e.getHand() != EquipmentSlot.HAND) return;
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         ItemStack objet = e.getItem();
-        if (objet == null || objet.getType() != Material.FISHING_ROD || !objet.hasItemMeta()) return;
-        if (!objet.getItemMeta().getPersistentDataContainer().has(cleCanon, PersistentDataType.BYTE)) return;
+        int niveau = niveauCanon(objet);
+        if (niveau == 0) return;
 
         e.setCancelled(true); // pas de lancer de ligne de pêche
         Player joueur = e.getPlayer();
@@ -551,15 +690,18 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         objet.setAmount(objet.getAmount() - 1);
         joueur.getWorld().playSound(joueur.getLocation(), Sound.ENTITY_ITEM_BREAK, 1.0f, 1.0f);
 
-        lancerFrappe(joueur, cible.getLocation().add(0.5, 1.0, 0.5));
+        lancerFrappe(joueur, cible.getLocation().add(0.5, 1.0, 0.5), niveau);
     }
 
     // Fait tomber des TNT amorcées au-dessus de la cible
-    private void lancerFrappe(Player joueur, Location centre) {
+    private void lancerFrappe(Player joueur, Location centre, int niveau) {
         World monde = centre.getWorld();
-        int nombre = Math.max(1, Math.min(getConfig().getInt("canon-nombre-tnt", 40), 200));
-        double rayon = getConfig().getDouble("canon-rayon", 12);
-        double hauteur = getConfig().getDouble("canon-hauteur", 40);
+        boolean v2 = niveau >= 2;
+        String prefixe = v2 ? "canon-v2-" : "canon-";
+        int nombre = Math.max(1, Math.min(getConfig().getInt(prefixe + "nombre-tnt", v2 ? 400 : 200), v2 ? 500 : 200));
+        double rayon = getConfig().getDouble(prefixe + "rayon", v2 ? 20 : 12);
+        double hauteur = getConfig().getDouble(prefixe + "hauteur", v2 ? 50 : 40);
+        float puissance = (float) Math.max(1.0, Math.min(getConfig().getDouble(prefixe + "puissance", v2 ? 8 : 4), 15.0));
         ThreadLocalRandom hasard = ThreadLocalRandom.current();
 
         for (int i = 0; i < nombre; i++) {
@@ -569,6 +711,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             int delai = hasard.nextInt(40, 100);
             monde.spawn(new Location(monde, x, y, z), TNTPrimed.class, tnt -> {
                 tnt.setFuseTicks(delai);
+                tnt.setYield(puissance);
                 tnt.setSource(joueur);
                 tnt.getPersistentDataContainer().set(cleTnt, PersistentDataType.BYTE, (byte) 1);
             });
