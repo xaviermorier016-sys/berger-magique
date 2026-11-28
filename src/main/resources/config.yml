@@ -30,5 +30,5 @@ canon-hauteur: 40          # hauteur de départ des TNT au-dessus du point visé
 
 # Explosions du canon : true = comme de vrais TNT (casse les blocs / blesse les joueurs),
 # false = aucun dégât. À régler selon ce que veut le propriétaire du serveur.
-canon-casse-les-blocs: false
-canon-degats-joueurs: false
+canon-casse-les-blocs: true
+canon-degats-joueurs: true
