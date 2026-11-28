@@ -8,7 +8,8 @@
 # ---------------------------------------------------------------------
 
 # Nom affiché au-dessus du villageois
-nom: "Berger magique"
+# (codes couleur avec & : &c rouge, &6 or, &e jaune, &a vert, &b cyan, &l gras)
+nom: "&6Berger magique"
 
 # Bloc à poser à côté d'un villageois adulte pour le transformer en berger magique
 bloc-metier: CALIBRATED_SCULK_SENSOR
@@ -48,6 +49,14 @@ echanges-speciaux:
 #  V2 : un canon (au centre) + 8 TNT autour donne l'Orbital Strike Cannon V2.
 # ---------------------------------------------------------------------
 
+# Noms des objets (mêmes codes couleur avec &)
+canon-nom: "&cOrbital Strike Cannon"
+canon-v2-nom: "&6Orbital Strike Cannon V2"
+
+# true = les recettes du canon et des maracas apparaissent dans le livre de recettes ;
+# false = elles sont cachées (on peut quand même les fabriquer en posant les objets à la main)
+recettes-visibles-livre: false
+
 # Canon normal
 canon-nombre-tnt: 200      # maximum 200
 canon-rayon: 12            # étalement autour du point visé, en blocs
@@ -73,6 +82,7 @@ rtp-rayon-overworld: 5000  # distance maximale depuis le centre de la bordure
 rtp-rayon-nether: 1000
 rtp-rayon-end: 80          # grande île centrale de l'End (le reste est du vide)
 rtp-delai-secondes: 3      # attente entre deux /rtp
+rtp-essais: 40             # nombre d'endroits testés avant d'abandonner
 
 # ---------------------------------------------------------------------
 #  Combat
@@ -89,6 +99,17 @@ anti-deco-combat: true
 # est donné juste après un changement d'objet dans la barre rapide
 bloquer-attribute-swap: true
 attribute-swap-delai-ms: 150   # fenêtre de blocage, en millisecondes
+
+# ---------------------------------------------------------------------
+#  Maracas
+#  Craft : un capteur sculk posé au-dessus d'un bâton.
+#  Clic droit : la musique se joue. Coup sur un joueur : il danse et lâche son inventaire.
+# ---------------------------------------------------------------------
+maracas-nom: "&eMaracas"
+maracas-capteur: SCULK_SENSOR     # ou CALIBRATED_SCULK_SENSOR (redémarrage nécessaire)
+maracas-danse-secondes: 5         # durée de la danse de l'adversaire
+maracas-fait-lacher-inventaire: true
+maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
 
 # ---------------------------------------------------------------------
 #  Wardens

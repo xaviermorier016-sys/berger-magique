@@ -5,11 +5,15 @@ import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.SoundCategory;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
@@ -40,6 +44,7 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -57,9 +62,12 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -71,9 +79,14 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleCanon;
     private NamespacedKey cleTnt;
     private NamespacedKey cleRecetteCanon;
+    private NamespacedKey cleMaracas;
+    private NamespacedKey cleRecetteMaracas;
 
     private final Map<UUID, Long> dernierRtp = new HashMap<>();
     private final Map<UUID, Long> dernierChangementArme = new HashMap<>();
+    private final Map<UUID, Long> dernierChant = new HashMap<>();
+    private final Map<UUID, Long> dernierMaracas = new HashMap<>();
+    private final Set<UUID> rtpEnCours = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> enCombatJusqua = new HashMap<>();
     private final Map<String, BossBar> barres = new HashMap<>();
 
@@ -88,6 +101,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cleCanon = new NamespacedKey(this, "canon_orbital");
         cleTnt = new NamespacedKey(this, "tnt_orbital");
         cleRecetteCanon = new NamespacedKey(this, "orbital_strike_cannon");
+        cleMaracas = new NamespacedKey(this, "maracas");
+        cleRecetteMaracas = new NamespacedKey(this, "maracas_recette");
 
         fichierDonnees = new File(getDataFolder(), "donnees.yml");
         donnees = YamlConfiguration.loadConfiguration(fichierDonnees);
@@ -97,6 +112,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         getCommand("cooldown").setExecutor(this);
         getCommand("cooldown").setTabCompleter(this);
         ajouterRecetteCanon();
+        ajouterRecetteMaracas();
+        for (Player p : getServer().getOnlinePlayers()) {
+            majVisibiliteRecettes(p);
+        }
 
         // Met à jour les chronos (barres de boss) toutes les secondes
         getServer().getScheduler().runTaskTimer(this, this::majChronos, 20L, 20L);
@@ -166,22 +185,28 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             joueur.sendMessage(rouge("Attends encore " + reste + " s avant de refaire /rtp."));
             return true;
         }
-
-        Location destination = trouverEmplacement(joueur.getWorld());
-        if (destination == null) {
-            joueur.sendMessage(rouge("Aucun endroit sûr trouvé, réessaie."));
+        if (!rtpEnCours.add(joueur.getUniqueId())) {
+            joueur.sendMessage(rouge("Une recherche est déjà en cours."));
             return true;
         }
-        dernierRtp.put(joueur.getUniqueId(), maintenant);
-        joueur.teleport(destination);
-        joueur.sendMessage(Component.text("Téléporté en X " + destination.getBlockX()
-                + ", Y " + destination.getBlockY() + ", Z " + destination.getBlockZ() + "."));
+        joueur.sendMessage(Component.text("Recherche d'un endroit sûr…", NamedTextColor.GRAY));
+        chercherRtp(joueur, joueur.getWorld(), 0);
         return true;
     }
 
-    // Cherche un endroit sûr au hasard dans le même monde que le joueur
-    private Location trouverEmplacement(World monde) {
-        ThreadLocalRandom hasard = ThreadLocalRandom.current();
+    // Tire un point au hasard, charge son chunk sans bloquer le serveur, puis vérifie qu'il est sûr
+    private void chercherRtp(Player joueur, World monde, int essai) {
+        UUID id = joueur.getUniqueId();
+        if (!joueur.isOnline() || !joueur.getWorld().equals(monde)) {
+            rtpEnCours.remove(id);
+            return;
+        }
+        if (essai >= Math.max(5, getConfig().getInt("rtp-essais", 40))) {
+            rtpEnCours.remove(id);
+            joueur.sendMessage(rouge("Aucun endroit sûr trouvé, réessaie."));
+            return;
+        }
+
         int rayon = switch (monde.getEnvironment()) {
             case NETHER -> getConfig().getInt("rtp-rayon-nether", 1000);
             case THE_END -> getConfig().getInt("rtp-rayon-end", 80);
@@ -191,36 +216,86 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         double demiBordure = bordure.getSize() / 2.0 - 16;
         int max = (int) Math.min(rayon, Math.max(demiBordure, 0));
         Location centre = bordure.getCenter();
+        ThreadLocalRandom hasard = ThreadLocalRandom.current();
+        int x = centre.getBlockX() + hasard.nextInt(-max, max + 1);
+        int z = centre.getBlockZ() + hasard.nextInt(-max, max + 1);
 
-        for (int essai = 0; essai < 25; essai++) {
-            int x = centre.getBlockX() + hasard.nextInt(-max, max + 1);
-            int z = centre.getBlockZ() + hasard.nextInt(-max, max + 1);
-            Location l = emplacementSur(monde, x, z);
-            if (l != null) return l;
-        }
-        return null;
+        monde.getChunkAtAsync(x >> 4, z >> 4).whenComplete((chunk, erreur) ->
+                // On repasse sur le thread principal avant de toucher au monde ou au joueur
+                getServer().getScheduler().runTask(this, () -> {
+                    if (erreur != null || chunk == null) {
+                        chercherRtp(joueur, monde, essai + 1);
+                        return;
+                    }
+                    Location lieu = emplacementSur(monde, x, z);
+                    if (lieu == null) {
+                        chercherRtp(joueur, monde, essai + 1);
+                        return;
+                    }
+                    if (!joueur.isOnline() || !joueur.getWorld().equals(monde)) {
+                        rtpEnCours.remove(id);
+                        return;
+                    }
+                    joueur.leaveVehicle();
+                    joueur.teleportAsync(lieu).whenComplete((ok, erreurTp) ->
+                            getServer().getScheduler().runTask(this, () -> {
+                                rtpEnCours.remove(id);
+                                if (erreurTp == null && Boolean.TRUE.equals(ok)) {
+                                    dernierRtp.put(id, System.currentTimeMillis());
+                                    joueur.setFallDistance(0f);
+                                    joueur.sendMessage(Component.text("Téléporté en X " + lieu.getBlockX()
+                                            + ", Y " + lieu.getBlockY() + ", Z " + lieu.getBlockZ() + "."));
+                                } else {
+                                    joueur.sendMessage(rouge("La téléportation a échoué, réessaie."));
+                                }
+                            }));
+                }));
     }
 
     private Location emplacementSur(World monde, int x, int z) {
+        // On évite les bords de chunk : les blocs voisins pourraient ne pas être chargés
+        int dx = x & 15;
+        int dz = z & 15;
+        if (dx == 0 || dx == 15 || dz == 0 || dz == 15) return null;
+
         if (monde.getEnvironment() == World.Environment.NETHER) {
             // Nether : on cherche une plateforme entre y=33 et y=120
             for (int y = 120; y > 32; y--) {
                 if (solide(monde.getBlockAt(x, y, z))
                         && libre(monde.getBlockAt(x, y + 1, z))
-                        && libre(monde.getBlockAt(x, y + 2, z))) {
+                        && libre(monde.getBlockAt(x, y + 2, z))
+                        && !dangereux(monde, x, y, z)) {
                     return new Location(monde, x + 0.5, y + 1, z + 0.5);
                 }
             }
             return null;
         }
-        int y = monde.getHighestBlockYAt(x, z);
+        int y = monde.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES);
         if (y <= monde.getMinHeight() + 1 || y >= monde.getMaxHeight() - 3) return null;
         if (solide(monde.getBlockAt(x, y, z))
                 && libre(monde.getBlockAt(x, y + 1, z))
-                && libre(monde.getBlockAt(x, y + 2, z))) {
+                && libre(monde.getBlockAt(x, y + 2, z))
+                && !dangereux(monde, x, y, z)) {
             return new Location(monde, x + 0.5, y + 1, z + 0.5);
         }
         return null;
+    }
+
+    // Lave, feu, cactus... dans les blocs autour du point d'arrivée
+    private boolean dangereux(World monde, int x, int y, int z) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 2; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    Material t = monde.getBlockAt(x + dx, y + dy, z + dz).getType();
+                    if (t == Material.LAVA || t == Material.FIRE || t == Material.SOUL_FIRE
+                            || t == Material.MAGMA_BLOCK || t == Material.CACTUS
+                            || t == Material.POWDER_SNOW || t == Material.SWEET_BERRY_BUSH) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private boolean solide(Block b) {
@@ -515,7 +590,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         villageois.setProfession(Villager.Profession.SHEPHERD);
         villageois.setVillagerLevel(1);
         villageois.setVillagerExperience(0);
-        villageois.customName(Component.text(getConfig().getString("nom", "Berger magique")));
+        villageois.customName(texte(getConfig().getString("nom", "&6Berger magique")));
         villageois.setCustomNameVisible(true);
         villageois.setAI(false);          // il ne bouge plus
         villageois.setInvulnerable(true); // on ne peut pas le tuer
@@ -628,10 +703,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private ItemStack creerCanon(int niveau) {
         ItemStack canon = new ItemStack(Material.FISHING_ROD);
         ItemMeta meta = canon.getItemMeta();
-        Component nom = niveau >= 2
-                ? Component.text("Orbital Strike Cannon V2", NamedTextColor.GOLD)
-                : Component.text("Orbital Strike Cannon", NamedTextColor.RED);
-        meta.displayName(nom.decoration(TextDecoration.ITALIC, false));
+        String nomConfig = niveau >= 2
+                ? getConfig().getString("canon-v2-nom", "&6Orbital Strike Cannon V2")
+                : getConfig().getString("canon-nom", "&cOrbital Strike Cannon");
+        meta.displayName(texte(nomConfig).decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(cleCanon, PersistentDataType.BYTE, (byte) niveau);
         canon.setItemMeta(meta);
         return canon;
@@ -716,6 +791,157 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
                 tnt.getPersistentDataContainer().set(cleTnt, PersistentDataType.BYTE, (byte) 1);
             });
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Maracas (sculk sensor + bâton) : chantent « La Cucaracha » et font danser l'adversaire
+    // ------------------------------------------------------------------
+
+    // Mélodie traditionnelle jouée avec des notes de guitare.
+    // {demi-ton, durée en ticks} : 0 = fa# grave, 12 = fa# médium, -1 = silence
+    private static final int[][] CUCARACHA = {
+            {6, 2}, {6, 2}, {6, 2}, {11, 5}, {15, 8}, {-1, 4},
+            {6, 2}, {6, 2}, {6, 2}, {11, 5}, {15, 8}, {-1, 4},
+            {11, 3}, {11, 3}, {10, 3}, {10, 3}, {8, 3}, {8, 3}, {6, 10}
+    };
+    private static final long DUREE_CHANT_MS = 4000L;
+
+    // Texte avec codes couleur « & » (ex : &6 pour l'or, &c pour le rouge)
+    private Component texte(String brut) {
+        return LegacyComponentSerializer.legacyAmpersand().deserialize(brut);
+    }
+
+    // Les recettes du canon et des maracas n'apparaissent pas dans le livre de recettes
+    // (recettes-visibles-livre: false), mais restent fabricables en posant les objets à la main
+    private void majVisibiliteRecettes(Player joueur) {
+        boolean visibles = getConfig().getBoolean("recettes-visibles-livre", false);
+        for (NamespacedKey cle : new NamespacedKey[]{cleRecetteCanon, cleRecetteMaracas}) {
+            if (visibles) {
+                joueur.discoverRecipe(cle);
+            } else {
+                joueur.undiscoverRecipe(cle);
+            }
+        }
+    }
+
+    @EventHandler
+    public void onConnexion(PlayerJoinEvent e) {
+        majVisibiliteRecettes(e.getPlayer());
+    }
+
+    private ItemStack creerMaracas() {
+        ItemStack maracas = new ItemStack(Material.BLAZE_ROD);
+        ItemMeta meta = maracas.getItemMeta();
+        meta.displayName(texte(getConfig().getString("maracas-nom", "&eMaracas")).decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(cleMaracas, PersistentDataType.BYTE, (byte) 1);
+        maracas.setItemMeta(meta);
+        return maracas;
+    }
+
+    private boolean estMaracas(ItemStack objet) {
+        return objet != null && objet.getType() == Material.BLAZE_ROD && objet.hasItemMeta()
+                && objet.getItemMeta().getPersistentDataContainer().has(cleMaracas, PersistentDataType.BYTE);
+    }
+
+    // Recette : un capteur sculk au-dessus d'un bâton
+    private void ajouterRecetteMaracas() {
+        Material capteur = Material.matchMaterial(getConfig().getString("maracas-capteur", "SCULK_SENSOR"));
+        if (capteur == null) {
+            getLogger().warning("maracas-capteur inconnu dans la config, SCULK_SENSOR utilisé.");
+            capteur = Material.SCULK_SENSOR;
+        }
+        ShapedRecipe recette = new ShapedRecipe(cleRecetteMaracas, creerMaracas());
+        recette.shape("C", "B");
+        recette.setIngredient('C', capteur);
+        recette.setIngredient('B', Material.STICK);
+        getServer().addRecipe(recette);
+    }
+
+    // Clic droit avec les maracas : la musique se joue
+    @EventHandler
+    public void onClicMaracas(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        if (!estMaracas(e.getItem())) return;
+
+        e.setCancelled(true);
+        Player joueur = e.getPlayer();
+        if (!joueur.hasPermission("berger.maracas")) return;
+
+        long maintenant = System.currentTimeMillis();
+        Long dernier = dernierChant.get(joueur.getUniqueId());
+        if (dernier != null && maintenant - dernier < DUREE_CHANT_MS) return;
+        dernierChant.put(joueur.getUniqueId(), maintenant);
+        jouerCucaracha(joueur);
+    }
+
+    // Coup de maracas sur un joueur : il danse et lâche tout son inventaire
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCoupMaracas(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player attaquant) || !(e.getEntity() instanceof Player cible)) return;
+        if (!estMaracas(attaquant.getInventory().getItemInMainHand())) return;
+        if (!attaquant.hasPermission("berger.maracas")) return;
+
+        long maintenant = System.currentTimeMillis();
+        long attente = getConfig().getLong("maracas-cooldown-secondes", 10) * 1000L;
+        Long dernier = dernierMaracas.get(attaquant.getUniqueId());
+        if (dernier != null && maintenant - dernier < attente) return;
+        dernierMaracas.put(attaquant.getUniqueId(), maintenant);
+
+        jouerCucaracha(cible);
+        faireDanser(cible);
+    }
+
+    // Joue la mélodie à l'endroit où se trouve le joueur, note après note
+    private void jouerCucaracha(Player joueur) {
+        long delai = 0;
+        for (int[] note : CUCARACHA) {
+            final int ton = note[0];
+            if (ton >= 0) {
+                getServer().getScheduler().runTaskLater(this, () -> {
+                    if (!joueur.isOnline()) return;
+                    Location l = joueur.getLocation();
+                    float hauteur = (float) Math.pow(2.0, (ton - 12) / 12.0);
+                    joueur.getWorld().playSound(l, Sound.BLOCK_NOTE_BLOCK_GUITAR, SoundCategory.RECORDS, 2.0f, hauteur);
+                    joueur.getWorld().spawnParticle(Particle.NOTE, l.clone().add(0, 2.2, 0), 1, 0.3, 0.2, 0.3, 0.0);
+                }, delai);
+            }
+            delai += note[1];
+        }
+    }
+
+    // Le joueur tourne sur lui-même, saute et agite les bras ; son inventaire tombe par terre
+    private void faireDanser(Player cible) {
+        if (getConfig().getBoolean("maracas-fait-lacher-inventaire", true)) {
+            PlayerInventory inv = cible.getInventory();
+            Location lieu = cible.getLocation();
+            for (ItemStack objet : inv.getContents()) {
+                if (objet != null && objet.getType() != Material.AIR) {
+                    lieu.getWorld().dropItemNaturally(lieu, objet);
+                }
+            }
+            inv.clear();
+        }
+
+        int duree = Math.max(1, getConfig().getInt("maracas-danse-secondes", 5)) * 20;
+        int[] ecoules = {0};
+        getServer().getScheduler().runTaskTimer(this, tache -> {
+            if (!cible.isOnline() || cible.isDead() || ecoules[0] >= duree) {
+                tache.cancel();
+                return;
+            }
+            Location l = cible.getLocation();
+            cible.setRotation(l.getYaw() + 40f, l.getPitch());
+            if (ecoules[0] % 4 == 0) {
+                cible.swingMainHand();
+            } else {
+                cible.swingOffHand();
+            }
+            if (ecoules[0] % 10 == 0 && cible.isOnGround()) {
+                cible.setVelocity(cible.getVelocity().setY(0.35));
+            }
+            ecoules[0] += 2;
+        }, 0L, 2L);
     }
 
     // Les explosions du canon cassent les blocs seulement si canon-casse-les-blocs vaut true
