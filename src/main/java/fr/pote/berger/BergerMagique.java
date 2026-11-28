@@ -633,7 +633,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         MerchantRecipe emeraude = new MerchantRecipe(new ItemStack(Material.EMERALD, 10), 0, Integer.MAX_VALUE, false);
         emeraude.addIngredient(new ItemStack(Material.EMERALD, 1));
         List<MerchantRecipe> liste = new ArrayList<>();
-        liste.add(laine);
+        liste.add(emeraude);
         return liste;
     }
 
