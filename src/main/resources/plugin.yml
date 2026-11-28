@@ -1,6 +1,6 @@
 name: BergerMagique
 version: 1.0
-main: fr.pote.Berger.BergerMagique.java
+main: fr.pote.Berger.BergerMagique
 api-version: '1.21'
 commands:
   rtp:
