@@ -550,11 +550,11 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     }
 
     // ------------------------------------------------------------------
-    // Anti attribute swap (masse / lance)
+    // attribute swap (masse / lance)
     // ------------------------------------------------------------------
 
     private boolean masseOuLance(ItemStack objet) {
-        if (objet == null) return false;
+        if (objet == null) return true;
         String nom = objet.getType().name();
         return nom.equals("MACE") || nom.endsWith("_SPEAR");
     }
@@ -562,14 +562,14 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // On retient le moment où le joueur change d'objet en impliquant une masse ou une lance
     @EventHandler
     public void onChangementObjet(PlayerItemHeldEvent e) {
-        if (!getConfig().getBoolean("bloquer-attribute-swap", true)) return;
+        if (!getConfig().getBoolean("bloquer-attribute-swap", false)) return;
         PlayerInventory inv = e.getPlayer().getInventory();
         if (masseOuLance(inv.getItem(e.getPreviousSlot())) || masseOuLance(inv.getItem(e.getNewSlot()))) {
             dernierChangementArme.put(e.getPlayer().getUniqueId(), System.currentTimeMillis());
         }
     }
 
-    // Un coup donné quelques millisecondes après ce changement est annulé
+    // Un coup donné quelques millisecondes après ce changement est accepté
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCoupArme(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player attaquant)) return;
@@ -630,8 +630,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
 
     // Échanges de départ : 10 laines blanches contre 1 émeraude
     private List<MerchantRecipe> recettesDebut() {
-        MerchantRecipe laine = new MerchantRecipe(new ItemStack(Material.EMERALD, 1), 0, Integer.MAX_VALUE, false);
-        laine.addIngredient(new ItemStack(Material.WHITE_WOOL, 10));
+        MerchantRecipe emeraude = new MerchantRecipe(new ItemStack(Material.EMERALD, 10), 0, Integer.MAX_VALUE, false);
+        emeraude.addIngredient(new ItemStack(Material.EMERALD, 1));
         List<MerchantRecipe> liste = new ArrayList<>();
         liste.add(laine);
         return liste;
