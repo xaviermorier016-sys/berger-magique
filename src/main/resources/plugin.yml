@@ -1,0 +1,12 @@
+name: BergerMagique
+version: 1.0
+main: fr.pote.berger.BergerMagique
+api-version: '1.21'
+commands:
+  berger:
+    description: Fait apparaître le berger magique
+    permission: berger.spawn
+permissions:
+  berger.spawn:
+    description: Permet de faire apparaître le berger magique
+    default: op

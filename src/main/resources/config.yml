@@ -1,0 +1,17 @@
+# Nom affiché au-dessus du villageois
+nom: "Berger magique"
+
+# Nombre d'échanges à faire avec lui pour qu'il passe maître
+echanges-pour-maitre: 5
+
+# Blocs que le maître donne en stack complet contre 1 bloc de terre.
+# Ajoute n'importe quel nom de bloc Minecraft en MAJUSCULES.
+blocs:
+  - STONE
+  - OAK_LOG
+  - GLASS
+  - IRON_BLOCK
+  - GOLD_BLOCK
+  - DIAMOND_BLOCK
+  - EMERALD_BLOCK
+  - OBSIDIAN
