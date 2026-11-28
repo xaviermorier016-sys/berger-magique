@@ -32,3 +32,14 @@ canon-hauteur: 40          # hauteur de départ des TNT au-dessus du point visé
 # false = aucun dégât. À régler selon ce que veut le propriétaire du serveur.
 canon-casse-les-blocs: true
 canon-degats-joueurs: true
+
+# /rtp : téléportation aléatoire, uniquement dans la dimension où tu te trouves
+rtp-rayon: 5000            # distance maximale depuis le centre de la bordure du monde
+rtp-delai-secondes: 3      # attente entre deux /rtp
+
+# Combat : après avoir frappé un joueur (ou en avoir reçu un coup),
+# plus aucune commande pendant ce nombre de secondes
+combat-secondes: 30
+
+# true = aucun warden ne peut apparaître
+desactiver-wardens: true
