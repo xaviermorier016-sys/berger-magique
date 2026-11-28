@@ -4,8 +4,6 @@ import io.papermc.paper.event.player.PlayerTradeEvent;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
@@ -33,22 +31,9 @@ public class BergerMagique extends JavaPlugin implements Listener {
         cleBerger = new NamespacedKey(this, "berger_magique");
         cleEchanges = new NamespacedKey(this, "echanges");
         getServer().getPluginManager().registerEvents(this, this);
-        getCommand("berger").setExecutor(this);
     }
 
-    // /berger : fait apparaître le berger magique à ta position (tout le monde par défaut)
-    @Override
-    public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-        if (!(sender instanceof Player joueur)) {
-            sender.sendMessage("Commande réservée aux joueurs.");
-            return true;
-        }
-        joueur.getWorld().spawn(joueur.getLocation(), Villager.class, this::transformer);
-        joueur.sendMessage("Berger magique créé.");
-        return true;
-    }
-
-    // Transforme un villageois (nouveau ou existant) en berger magique
+    // Transforme un villageois en berger magique
     private void transformer(Villager villageois) {
         villageois.setProfession(Villager.Profession.SHEPHERD);
         villageois.setVillagerLevel(1);
@@ -62,6 +47,12 @@ public class BergerMagique extends JavaPlugin implements Listener {
         pdc.set(cleBerger, PersistentDataType.BYTE, (byte) 1);
         pdc.set(cleEchanges, PersistentDataType.INTEGER, 0);
         villageois.setRecipes(recettesDebut());
+
+        // Si echanges-pour-maitre vaut 0 dans la config, il est maître tout de suite
+        if (getConfig().getInt("echanges-pour-maitre", 5) <= 0) {
+            villageois.setVillagerLevel(5);
+            villageois.setRecipes(recettesMaitre());
+        }
     }
 
     // Pose d'un bloc de sculk à côté d'un villageois : il devient berger magique
@@ -85,7 +76,7 @@ public class BergerMagique extends JavaPlugin implements Listener {
         }
     }
 
-    // Échanges de départ : un trade de berger tout simple
+    // Échanges de départ : 10 laines blanches contre 1 émeraude
     private List<MerchantRecipe> recettesDebut() {
         MerchantRecipe laine = new MerchantRecipe(new ItemStack(Material.EMERALD, 1), 0, Integer.MAX_VALUE, false);
         laine.addIngredient(new ItemStack(Material.WHITE_WOOL, 10));
@@ -94,13 +85,13 @@ public class BergerMagique extends JavaPlugin implements Listener {
         return liste;
     }
 
-    // Une fois maître : 1 bloc de terre -> un stack complet de chaque bloc de la config
+    // Une fois maître : 1 bloc de terre -> un stack complet de chaque objet de la config
     private List<MerchantRecipe> recettesMaitre() {
         List<MerchantRecipe> liste = recettesDebut();
         for (String nom : getConfig().getStringList("blocs")) {
             Material m = Material.matchMaterial(nom);
             if (m == null || !m.isItem()) {
-                getLogger().warning("Bloc inconnu dans la config : " + nom);
+                getLogger().warning("Objet inconnu dans la config : " + nom);
                 continue;
             }
             MerchantRecipe r = new MerchantRecipe(new ItemStack(m, m.getMaxStackSize()), 0, Integer.MAX_VALUE, false);

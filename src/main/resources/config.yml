@@ -4,11 +4,11 @@ nom: "Berger magique"
 # Bloc à poser à côté d'un villageois pour le transformer en berger magique
 bloc-metier: SCULK
 
-# Nombre d'échanges à faire avec lui pour qu'il passe maître
+# Nombre d'échanges à faire avec lui pour qu'il passe maître (0 = maître tout de suite)
 echanges-pour-maitre: 5
 
-# Blocs que le maître donne en stack complet contre 1 bloc de terre.
-# Ajoute n'importe quel nom de bloc Minecraft en MAJUSCULES.
+# Objets que le maître donne en stack complet contre 1 bloc de terre.
+# Ajoute n'importe quel nom d'objet Minecraft en MAJUSCULES.
 blocs:
   - STONE
   - OAK_LOG
@@ -18,3 +18,6 @@ blocs:
   - DIAMOND_BLOCK
   - EMERALD_BLOCK
   - OBSIDIAN
+  - NETHERITE_BLOCK
+  - NETHERITE_UPGRADE_SMITHING_TEMPLATE
+  - SENTRY_ARMOR_TRIM_SMITHING_TEMPLATE
