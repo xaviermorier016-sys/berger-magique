@@ -6,3 +6,6 @@ permissions:
   berger.creer:
     description: Permet de transformer un villageois en posant un bloc de sculk à côté
     default: true
+  berger.canon:
+    description: Permet d'utiliser l'Orbital Strike Cannon (clic droit)
+    default: true

@@ -21,3 +21,15 @@ blocs:
   - NETHERITE_BLOCK
   - NETHERITE_UPGRADE_SMITHING_TEMPLATE
   - SENTRY_ARMOR_TRIM_SMITHING_TEMPLATE
+
+# Orbital Strike Cannon : canne à pêche au centre + 8 TNT autour (table de craft).
+# Clic droit : la canne se casse et des TNT tombent du ciel sur le bloc visé.
+canon-nombre-tnt: 40       # maximum 200
+canon-rayon: 12            # étalement autour du point visé, en blocs
+canon-hauteur: 40          # hauteur de départ des TNT au-dessus du point visé
+
+# Sécurité : par défaut les explosions du canon ne cassent aucun bloc
+# et ne blessent pas les joueurs. À modifier seulement si le propriétaire
+# du serveur est d'accord.
+canon-casse-les-blocs: false
+canon-degats-joueurs: false
