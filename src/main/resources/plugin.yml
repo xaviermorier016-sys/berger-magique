@@ -1,6 +1,6 @@
 name: Orbital-strike-cannone
 version: 1.0
-main: fr.pote.Orbital.Orbital-strike-cannone
+main: fr.pote.Berger.BergerMagique
 api-version: '1.21'
 commands:
   rtp:
