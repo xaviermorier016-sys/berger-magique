@@ -1,6 +1,5 @@
 package fr.pote.berger;
 
-import com.destroystokyo.paper.event.block.TNTPrimeEvent;
 import io.papermc.paper.event.player.PlayerTradeEvent;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -49,6 +48,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.TNTPrimeEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -1687,7 +1687,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     @EventHandler(ignoreCancelled = true)
     public void onTntAllumee(TNTPrimeEvent e) {
         if (!getConfig().getBoolean("piston-tnt-respawn", true)) return;
-        if (e.getReason() != TNTPrimeEvent.PrimeReason.REDSTONE) return;
+        if (e.getCause() != TNTPrimeEvent.PrimeCause.REDSTONE) return;
 
         Block bloc = e.getBlock();
         int tick = Bukkit.getCurrentTick();
