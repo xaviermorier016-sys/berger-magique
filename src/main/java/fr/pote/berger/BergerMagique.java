@@ -53,6 +53,7 @@ import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRecipeDiscoverEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
@@ -886,6 +887,16 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             } else {
                 joueur.undiscoverRecipe(cle);
             }
+        }
+    }
+
+    // Même si le joueur possède les ingrédients, ces recettes ne se débloquent jamais dans le livre
+    @EventHandler
+    public void onDecouverteRecette(PlayerRecipeDiscoverEvent e) {
+        NamespacedKey cle = e.getRecipe();
+        if ((cle.equals(cleRecetteCanon) || cle.equals(cleRecetteMaracas))
+                && !getConfig().getBoolean("recettes-visibles-livre", false)) {
+            e.setCancelled(true);
         }
     }
 
