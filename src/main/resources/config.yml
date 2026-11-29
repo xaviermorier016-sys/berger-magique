@@ -94,11 +94,13 @@ enchantements-exclus:
 # Noms des objets (mêmes codes couleur avec &)
 canon-nom: "&cOrbital Strike Cannon"
 canon-v2-nom: "&6Orbital Strike Cannon V2"
+canon-v3-nom: "&5Orbital Strike Cannon V3"
 
-# Recettes de craft du canon, du canon V2 et des maracas.
+# Recettes de craft du canon, du canon V2, du canon V3 et des maracas.
 # true  = on peut les fabriquer à la table de craft :
 #         canne à pêche au centre + 8 TNT autour = canon,
 #         canon au centre + 8 TNT autour = canon V2,
+#         canon V2 au centre + 8 TNT autour = canon V3,
 #         capteur sculk au-dessus d'un bâton = maracas
 # false = aucune recette
 crafts-actifs: true
@@ -119,6 +121,17 @@ canon-v2-nombre-tnt: 500   # maximum 500
 canon-v2-rayon: 40
 canon-v2-hauteur: 50
 canon-v2-puissance: 8
+
+# Canon V3 : 1000 TNT réparties sur une grande zone, qui tombent de seulement 5 blocs de haut
+canon-v3-nombre-tnt: 1000  # maximum 1000
+canon-v3-rayon: 30         # étalement autour du point visé (la zone fait 2 x ce rayon de large)
+canon-v3-hauteur: 5        # hauteur de départ des TNT au-dessus du point visé, en blocs
+canon-v3-hauteur-aleatoire: 0   # étalement supplémentaire en hauteur (0 = toutes à la même hauteur)
+canon-v3-puissance: 4      # puissance d'une explosion (4 = TNT normal, maximum 15)
+
+# Les TNT apparaissent par paquets de ce nombre par tick (pour ne pas figer le serveur) :
+# la V3 met donc 1000 / 100 = 10 ticks à tout lâcher
+canon-tnt-par-tick: 100
 
 # Explosions du canon : true = comme de vrais TNT (casse les blocs / blesse les joueurs),
 # false = aucun dégât. À régler selon ce que veut le propriétaire du serveur.

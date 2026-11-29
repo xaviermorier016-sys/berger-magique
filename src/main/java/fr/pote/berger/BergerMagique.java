@@ -1030,6 +1030,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         String cle = nom.trim().toUpperCase();
         if (cle.equals("ORBITAL_STRIKE_CANNON")) return creerCanon(1);
         if (cle.equals("ORBITAL_STRIKE_CANNON_V2")) return creerCanon(2);
+        if (cle.equals("ORBITAL_STRIKE_CANNON_V3")) return creerCanon(3);
         if (cle.equals("MARACAS")) return creerMaracas();
         Material m = Material.matchMaterial(cle);
         if (m == null || !m.isItem()) return null;
@@ -1086,11 +1087,13 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // Orbital Strike Cannon
     // ------------------------------------------------------------------
 
-    // Crée un canon : niveau 1 = Orbital Strike Cannon, niveau 2 = Orbital Strike Cannon V2
+    // Crée un canon : niveau 1 = Orbital Strike Cannon, 2 = V2, 3 = V3
     private ItemStack creerCanon(int niveau) {
         ItemStack canon = new ItemStack(Material.FISHING_ROD);
         ItemMeta meta = canon.getItemMeta();
-        String nomConfig = niveau >= 2
+        String nomConfig = niveau >= 3
+                ? getConfig().getString("canon-v3-nom", "&5Orbital Strike Cannon V3")
+                : niveau == 2
                 ? getConfig().getString("canon-v2-nom", "&6Orbital Strike Cannon V2")
                 : getConfig().getString("canon-nom", "&cOrbital Strike Cannon");
         meta.displayName(texte(nomConfig).decoration(TextDecoration.ITALIC, false));
@@ -1099,7 +1102,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         return canon;
     }
 
-    // 0 = pas un canon, 1 = canon, 2 = canon V2
+    // 0 = pas un canon, 1 = canon, 2 = canon V2, 3 = canon V3
     private int niveauCanon(ItemStack objet) {
         if (objet == null || objet.getType() != Material.FISHING_ROD || !objet.hasItemMeta()) return 0;
         Byte niveau = objet.getItemMeta().getPersistentDataContainer().get(cleCanon, PersistentDataType.BYTE);
@@ -1107,7 +1110,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     }
 
     // Recette : canne à pêche au centre, 8 TNT autour.
-    // Si l'objet du centre est déjà un canon, le résultat devient le canon V2 (voir onPreparationCraft).
+    // Si l'objet du centre est déjà un canon, le résultat passe au niveau suivant : canon -> V2 -> V3 (voir onPreparationCraft).
     private void ajouterRecetteCanon() {
         if (!getConfig().getBoolean("crafts-actifs", false)) return;
         ShapedRecipe recette = new ShapedRecipe(cleRecetteCanon, creerCanon(1));
@@ -1125,8 +1128,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         int niveau = niveauCanon(grille[4]);
         if (niveau == 1) {
             e.getInventory().setResult(creerCanon(2));   // canon + 8 TNT = canon V2
-        } else if (niveau >= 2) {
-            e.getInventory().setResult(null);            // la V2 ne s'améliore plus
+        } else if (niveau == 2) {
+            e.getInventory().setResult(creerCanon(3));   // canon V2 + 8 TNT = canon V3
+        } else if (niveau >= 3) {
+            e.getInventory().setResult(null);            // la V3 ne s'améliore plus
         }
     }
 
@@ -1156,29 +1161,42 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         lancerFrappe(joueur, cible.getLocation().add(0.5, 1.0, 0.5), niveau);
     }
 
-    // Fait tomber des TNT amorcées au-dessus de la cible
+    // Fait tomber des TNT amorcées au-dessus de la cible (niveau 1 = canon, 2 = V2, 3 = V3).
+    // Elles apparaissent par paquets sur quelques ticks, pour ne pas figer le serveur.
     private void lancerFrappe(Player joueur, Location centre, int niveau) {
         World monde = centre.getWorld();
-        boolean v2 = niveau >= 2;
-        String prefixe = v2 ? "canon-v2-" : "canon-";
-        int nombre = Math.max(1, Math.min(getConfig().getInt(prefixe + "nombre-tnt", v2 ? 400 : 200), v2 ? 500 : 200));
-        double rayon = getConfig().getDouble(prefixe + "rayon", v2 ? 20 : 12);
-        double hauteur = getConfig().getDouble(prefixe + "hauteur", v2 ? 50 : 40);
-        float puissance = (float) Math.max(1.0, Math.min(getConfig().getDouble(prefixe + "puissance", v2 ? 8 : 4), 15.0));
+        String prefixe = niveau >= 3 ? "canon-v3-" : niveau == 2 ? "canon-v2-" : "canon-";
+        int nombre = Math.max(1, Math.min(
+                getConfig().getInt(prefixe + "nombre-tnt", niveau >= 3 ? 1000 : niveau == 2 ? 400 : 200),
+                niveau >= 3 ? 1000 : niveau == 2 ? 500 : 200));
+        double rayon = getConfig().getDouble(prefixe + "rayon", niveau >= 3 ? 30 : niveau == 2 ? 20 : 12);
+        double hauteur = getConfig().getDouble(prefixe + "hauteur", niveau >= 3 ? 5 : niveau == 2 ? 50 : 40);
+        double alea = Math.max(0, getConfig().getDouble(prefixe + "hauteur-aleatoire", niveau >= 3 ? 0 : 15));
+        float puissance = (float) Math.max(1.0, Math.min(
+                getConfig().getDouble(prefixe + "puissance", niveau == 2 ? 8 : 4), 15.0));
+        int parTick = Math.max(10, Math.min(getConfig().getInt("canon-tnt-par-tick", 100), 500));
         ThreadLocalRandom hasard = ThreadLocalRandom.current();
+        int[] fait = {0};
 
-        for (int i = 0; i < nombre; i++) {
-            double x = centre.getX() + hasard.nextDouble(-rayon, rayon);
-            double z = centre.getZ() + hasard.nextDouble(-rayon, rayon);
-            double y = Math.min(centre.getY() + hauteur + hasard.nextDouble(0, 15), monde.getMaxHeight() - 1);
-            int delai = hasard.nextInt(40, 100);
-            monde.spawn(new Location(monde, x, y, z), TNTPrimed.class, tnt -> {
-                tnt.setFuseTicks(delai);
-                tnt.setYield(puissance);
-                tnt.setSource(joueur);
-                tnt.getPersistentDataContainer().set(cleTnt, PersistentDataType.BYTE, (byte) 1);
-            });
-        }
+        getServer().getScheduler().runTaskTimer(this, tache -> {
+            int limite = Math.min(nombre, fait[0] + parTick);
+            for (; fait[0] < limite; fait[0]++) {
+                double x = centre.getX() + hasard.nextDouble(-rayon, rayon);
+                double z = centre.getZ() + hasard.nextDouble(-rayon, rayon);
+                // On ne charge pas de nouvelle zone pour une TNT : on saute les chunks non chargés
+                if (!monde.isChunkLoaded((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4)) continue;
+                double y = Math.min(centre.getY() + hauteur + (alea > 0 ? hasard.nextDouble(0, alea) : 0),
+                        monde.getMaxHeight() - 1);
+                int delai = hasard.nextInt(40, 100);
+                monde.spawn(new Location(monde, x, y, z), TNTPrimed.class, tnt -> {
+                    tnt.setFuseTicks(delai);
+                    tnt.setYield(puissance);
+                    tnt.setSource(joueur);
+                    tnt.getPersistentDataContainer().set(cleTnt, PersistentDataType.BYTE, (byte) 1);
+                });
+            }
+            if (fait[0] >= nombre) tache.cancel();
+        }, 0L, 1L);
     }
 
     // ------------------------------------------------------------------
