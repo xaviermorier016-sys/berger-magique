@@ -115,9 +115,8 @@ spear-swap-bonus-vitesse: 1000     # bonus de vitesse d'attaque temporaire (ne p
 #  Clic droit : la musique se joue. Coup sur un joueur : il danse et lâche son inventaire.
 # ---------------------------------------------------------------------
 maracas-nom: "&eMaracas"
-maracas-objet: SCULK_SENSOR       # objet de base = apparence en jeu (essaie FIRE_CHARGE, EXPERIENCE_BOTTLE, ECHO_SHARD...)
+maracas-objet: ECHO_SHARD       # objet de base = apparence en jeu (essaie FIRE_CHARGE, EXPERIENCE_BOTTLE, ECHO_SHARD...)
 maracas-modele: ""                # laisse vide si resourcepack-url est rempli ; sinon "berger:maracas" si le pack est installé autrement
-maracas-capteur: SCULK_SENSOR     # capteur du craft des maracas (craft des maracas)
 maracas-danse-secondes: 5         # durée de la danse de l'adversaire
 maracas-fait-lacher-inventaire: true
 maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
