@@ -16,6 +16,12 @@ permissions:
   berger.canon:
     description: Permet d'utiliser l'Orbital Strike Cannon (clic droit)
     default: true
+  berger.maracas:
+    description: Permet d'utiliser les maracas (musique, coup qui fait danser et lâcher l'inventaire)
+    default: true
+  berger.maracas.immunite:
+    description: Jamais touché par les maracas des autres
+    default: op
   berger.rtp:
     description: Permet d'utiliser /rtp
     default: true

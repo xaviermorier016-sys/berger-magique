@@ -28,6 +28,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Item;
@@ -54,8 +55,11 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRecipeDiscoverEvent;
+import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.inventory.PlayerInventory;
@@ -707,7 +711,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         // "donne" peut aussi valoir ORBITAL_STRIKE_CANNON, ORBITAL_STRIKE_CANNON_V2 ou MARACAS.
         for (Map<?, ?> m : getConfig().getMapList("echanges-speciaux")) {
             Material contre = Material.matchMaterial(String.valueOf(m.get("contre")));
-            ItemStack donne = objetSpecial(String.valueOf(m.get("donne")), entier(m.get("nombre-donne"), -1));
+            ItemStack donne = objetSpecial(String.valueOf(m.get("donne")), entier(m.get("nombre-donne"), -1),
+                    m.get("enchante") instanceof Boolean b && b);
             if (donne == null || contre == null || !contre.isItem()) {
                 getLogger().warning("Échange spécial invalide dans la config : " + m);
                 continue;
@@ -722,7 +727,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
 
     // Objet reçu dans un échange spécial : un de nos objets, ou n'importe quel objet Minecraft
     // (nombre <= 0 : un stack complet pour les objets normaux)
-    private ItemStack objetSpecial(String nom, int nombre) {
+    private ItemStack objetSpecial(String nom, int nombre, boolean enchante) {
         String cle = nom.trim().toUpperCase();
         if (cle.equals("ORBITAL_STRIKE_CANNON")) return creerCanon(1);
         if (cle.equals("ORBITAL_STRIKE_CANNON_V2")) return creerCanon(2);
@@ -730,7 +735,25 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         Material m = Material.matchMaterial(cle);
         if (m == null || !m.isItem()) return null;
         int max = m.getMaxStackSize();
-        return new ItemStack(m, nombre <= 0 ? max : Math.min(nombre, max));
+        ItemStack objet = new ItemStack(m, nombre <= 0 ? max : Math.min(nombre, max));
+        if (enchante) enchanterTout(objet);
+        return objet;
+    }
+
+    // Ajoute tous les enchantements du jeu possibles sur l'objet, au niveau maximum,
+    // sauf ceux de la liste enchantements-exclus du config.yml (les conflits sont ignorés)
+    private void enchanterTout(ItemStack objet) {
+        Set<String> exclus = new HashSet<>();
+        for (String nom : getConfig().getStringList("enchantements-exclus")) {
+            exclus.add(nom.trim().toLowerCase());
+        }
+        ItemMeta meta = objet.getItemMeta();
+        for (Enchantment ench : Registry.ENCHANTMENT) {
+            if (exclus.contains(ench.getKey().getKey())) continue;
+            if (!ench.canEnchantItem(objet)) continue;
+            meta.addEnchant(ench, ench.getMaxLevel(), true);
+        }
+        objet.setItemMeta(meta);
     }
 
     private int entier(Object valeur, int parDefaut) {
@@ -991,12 +1014,26 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         jouerCucaracha(joueur);
     }
 
-    // Coup de maracas sur un joueur : il danse et lâche tout son inventaire
+    // Les joueurs de la liste maracas-immunises (ou avec la permission berger.maracas.immunite)
+    // ne sont jamais touchés par les maracas
+    private boolean estImmunise(Player joueur) {
+        if (joueur.hasPermission("berger.maracas.immunite")) return true;
+        for (String nom : getConfig().getStringList("maracas-immunises")) {
+            if (nom.trim().equalsIgnoreCase(joueur.getName())) return true;
+        }
+        return false;
+    }
+
+    // Coup de maracas sur un joueur ou n'importe quel mob (zombie, squelette...) :
+    // il danse et lâche tout ce qu'il porte
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCoupMaracas(EntityDamageByEntityEvent e) {
-        if (!(e.getDamager() instanceof Player attaquant) || !(e.getEntity() instanceof Player cible)) return;
+        if (!(e.getDamager() instanceof Player attaquant) || !(e.getEntity() instanceof LivingEntity cible)) return;
+        if (cible.equals(attaquant) || cible instanceof ArmorStand) return;
+        if (cible.getPersistentDataContainer().has(cleBerger, PersistentDataType.BYTE)) return;
         if (!estMaracas(attaquant.getInventory().getItemInMainHand())) return;
         if (!attaquant.hasPermission("berger.maracas")) return;
+        if (cible instanceof Player joueurCible && estImmunise(joueurCible)) return;
 
         long maintenant = System.currentTimeMillis();
         long attente = getConfig().getLong("maracas-cooldown-secondes", 10) * 1000L;
@@ -1009,13 +1046,13 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     }
 
     // Joue la mélodie à l'endroit où se trouve le joueur, note après note
-    private void jouerCucaracha(Player joueur) {
+    private void jouerCucaracha(LivingEntity joueur) {
         long delai = 0;
         for (int[] note : CUCARACHA) {
             final int ton = note[0];
             if (ton >= 0) {
                 getServer().getScheduler().runTaskLater(this, () -> {
-                    if (!joueur.isOnline()) return;
+                    if (!joueur.isValid()) return;
                     Location l = joueur.getLocation();
                     float hauteur = (float) Math.pow(2.0, (ton - 12) / 12.0);
                     joueur.getWorld().playSound(l, Sound.BLOCK_NOTE_BLOCK_GUITAR, SoundCategory.RECORDS, 2.0f, hauteur);
@@ -1026,23 +1063,58 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         }
     }
 
-    // Le joueur tourne sur lui-même, saute et agite les bras ; son inventaire tombe par terre
-    private void faireDanser(Player cible) {
-        if (getConfig().getBoolean("maracas-fait-lacher-inventaire", true)) {
-            PlayerInventory inv = cible.getInventory();
-            Location lieu = cible.getLocation();
+    // Tout l'inventaire (armure, main gauche comprises) ou tout l'équipement du mob tombe par terre
+    private void lacherEquipement(LivingEntity cible) {
+        Location lieu = cible.getLocation();
+        World monde = lieu.getWorld();
+
+        if (cible instanceof Player joueur) {
+            PlayerInventory inv = joueur.getInventory();
             for (ItemStack objet : inv.getContents()) {
                 if (objet != null && objet.getType() != Material.AIR) {
-                    lieu.getWorld().dropItemNaturally(lieu, objet);
+                    monde.dropItemNaturally(lieu, objet);
                 }
             }
             inv.clear();
+            return;
+        }
+
+        EntityEquipment equipement = cible.getEquipment();
+        if (equipement != null) {
+            for (EquipmentSlot emplacement : EquipmentSlot.values()) {
+                try {
+                    ItemStack objet = equipement.getItem(emplacement);
+                    if (objet != null && objet.getType() != Material.AIR) {
+                        monde.dropItemNaturally(lieu, objet.clone());
+                        equipement.setItem(emplacement, null);
+                    }
+                } catch (IllegalArgumentException | UnsupportedOperationException ignore) {
+                    // ce mob n'a pas cet emplacement
+                }
+            }
+        }
+        // Villageois, chevaux, lamas... : leur inventaire aussi
+        if (cible instanceof InventoryHolder titulaire) {
+            Inventory inv = titulaire.getInventory();
+            for (ItemStack objet : inv.getContents()) {
+                if (objet != null && objet.getType() != Material.AIR) {
+                    monde.dropItemNaturally(lieu, objet);
+                }
+            }
+            inv.clear();
+        }
+    }
+
+    // La cible tourne sur elle-même, saute et agite les bras ; ce qu'elle porte tombe par terre
+    private void faireDanser(LivingEntity cible) {
+        if (getConfig().getBoolean("maracas-fait-lacher-inventaire", true)) {
+            lacherEquipement(cible);
         }
 
         int duree = Math.max(1, getConfig().getInt("maracas-danse-secondes", 5)) * 20;
         int[] ecoules = {0};
         getServer().getScheduler().runTaskTimer(this, tache -> {
-            if (!cible.isOnline() || cible.isDead() || ecoules[0] >= duree) {
+            if (!cible.isValid() || cible.isDead() || ecoules[0] >= duree) {
                 tache.cancel();
                 return;
             }
