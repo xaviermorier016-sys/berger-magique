@@ -144,7 +144,7 @@ rtp-essais: 40             # nombre d'endroits testés avant d'abandonner
 combat-secondes: 30
 
 # true = si un joueur se déconnecte pendant un combat, il meurt et lâche son inventaire
-anti-deco-combat: true
+anti-deco-combat: true  # se déconnecter en combat = tout l'inventaire tombe et le joueur meurt (même avec keepInventory)
 
 # Attribute swap avec la lance : en passant la barre rapide sur une lance,
 # le premier coup (jab) est sans cooldown, donc le Lunge (même Lunge III) part tout de suite.

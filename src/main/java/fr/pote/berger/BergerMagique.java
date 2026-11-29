@@ -83,6 +83,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -145,6 +146,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         ajouterRecetteCanon();
         ajouterRecetteMaracas();
         ajouterRecetteDuplicateur();
+        getServer().getScheduler().runTaskTimer(this, this::majCombat, 20L, 20L);
         for (Player p : getServer().getOnlinePlayers()) {
             majVisibiliteRecettes(p);
         }
@@ -745,9 +747,39 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         }
         if (!(source instanceof Player attaquant) || attaquant.equals(victime)) return;
 
-        long fin = System.currentTimeMillis() + getConfig().getLong("combat-secondes", 30) * 1000L;
+        long secondes = getConfig().getLong("combat-secondes", 30);
+        boolean attaquantNouveau = !estEnCombat(attaquant);
+        boolean victimeNouvelle = !estEnCombat(victime);
+        long fin = System.currentTimeMillis() + secondes * 1000L;
         enCombatJusqua.put(attaquant.getUniqueId(), fin);
         enCombatJusqua.put(victime.getUniqueId(), fin);
+
+        String avertissement = "Tu es en combat ! Ne te déconnecte pas pendant " + secondes + " s.";
+        if (attaquantNouveau) attaquant.sendMessage(rouge(avertissement));
+        if (victimeNouvelle) victime.sendMessage(rouge(avertissement));
+    }
+
+    private boolean estEnCombat(Player joueur) {
+        Long fin = enCombatJusqua.get(joueur.getUniqueId());
+        return fin != null && fin > System.currentTimeMillis();
+    }
+
+    // Chaque seconde : affiche le temps restant et termine les combats
+    private void majCombat() {
+        long maintenant = System.currentTimeMillis();
+        Iterator<Map.Entry<UUID, Long>> it = enCombatJusqua.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<UUID, Long> entree = it.next();
+            long reste = entree.getValue() - maintenant;
+            Player p = Bukkit.getPlayer(entree.getKey());
+            if (reste <= 0) {
+                it.remove();
+                if (p != null) p.sendActionBar(Component.text("Tu n'es plus en combat.", NamedTextColor.GREEN));
+            } else if (p != null) {
+                p.sendActionBar(Component.text("En combat : " + ((reste + 999) / 1000) + " s - ne te déconnecte pas",
+                        NamedTextColor.RED));
+            }
+        }
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -783,6 +815,15 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
 
         boolean enCombat = fin != null && fin > System.currentTimeMillis();
         if (enCombat && getConfig().getBoolean("anti-deco-combat", true) && !getServer().isStopping()) {
+            // Tout tombe par terre (armure et main gauche comprises), même avec keepInventory, puis il meurt
+            Location lieu = joueur.getLocation();
+            PlayerInventory inv = joueur.getInventory();
+            for (ItemStack objet : inv.getContents()) {
+                if (objet != null && objet.getType() != Material.AIR) {
+                    lieu.getWorld().dropItemNaturally(lieu, objet);
+                }
+            }
+            inv.clear();
             joueur.setHealth(0.0);
             Bukkit.broadcast(Component.text(joueur.getName() + " s'est déconnecté en plein combat !", NamedTextColor.RED));
         }
@@ -1429,7 +1470,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         if (!estObjetDuplicateur(e.getItemInHand())) return;
         if (e.getBlockPlaced().getState() instanceof Dropper dropper) {
             dropper.getPersistentDataContainer().set(cleDuplicateur, PersistentDataType.BYTE, (byte) 1);
-            dropper.update();
+            boolean ok = dropper.update(true);
+            e.getPlayer().sendMessage(ok
+                    ? Component.text("Duplicateur de TNT posé : clic droit dessus avec des TNT en main.", NamedTextColor.GREEN)
+                    : rouge("Le duplicateur n'a pas pu être activé."));
         }
     }
 
@@ -1450,11 +1494,12 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         Block bloc = e.getClickedBlock();
         if (bloc == null || !estBlocDuplicateur(bloc)) return;
         Player joueur = e.getPlayer();
-        if (joueur.isSneaking()) return; // accroupi : on ouvre le dropper normalement
+        ItemStack main = joueur.getInventory().getItemInMainHand();
+        // accroupi sans TNT : on ouvre le dropper normalement ; avec des TNT, on duplique même accroupi
+        if (joueur.isSneaking() && main.getType() != Material.TNT) return;
 
         e.setCancelled(true);
         if (!joueur.hasPermission("berger.duplicateur")) return;
-        ItemStack main = joueur.getInventory().getItemInMainHand();
         if (main.getType() != Material.TNT) {
             joueur.sendMessage(Component.text("Tiens des TNT en main et fais clic droit sur le duplicateur.", NamedTextColor.GRAY));
             return;
@@ -1465,7 +1510,9 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             joueur.sendMessage(Component.text("Ton stack de TNT est déjà plein.", NamedTextColor.GRAY));
             return;
         }
-        main.setAmount(nouveau);
+        ItemStack stack = main.clone();
+        stack.setAmount(nouveau);
+        joueur.getInventory().setItemInMainHand(stack);
         Location l = bloc.getLocation().add(0.5, 1.1, 0.5);
         l.getWorld().playSound(l, Sound.BLOCK_BEACON_ACTIVATE, 0.6f, 1.6f);
         l.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, l, 12, 0.3, 0.2, 0.3, 0.0);
