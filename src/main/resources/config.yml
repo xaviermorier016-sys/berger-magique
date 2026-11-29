@@ -86,7 +86,6 @@ echanges-speciaux:
 enchantements-exclus:
   - BINDING_CURSE
   - THORNS
-  - VANISHING_CURSE
 
 # ---------------------------------------------------------------------
 #  Orbital Strike Cannon
@@ -168,7 +167,7 @@ maracas-danse-secondes: 5         # durée de la danse de l'adversaire
 maracas-fait-lacher-inventaire: true
 # Joueurs jamais touchés par les maracas (pseudos exacts). Les ops et ceux qui ont la
 # permission berger.maracas.immunite le sont aussi.
-maracas-immunises: []
+maracas-immunises: [Revix_007, Miulo95]
 maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
 
 # ---------------------------------------------------------------------
