@@ -9,7 +9,7 @@
 
 # Nom affiché au-dessus du villageois
 # (codes couleur avec & : &c rouge, &6 or, &e jaune, &a vert, &b cyan, &l gras)
-nom: "&6Orbital-strike-cannone"
+nom: "&6Yinouf"
 
 # tututulu marstenshtapenne
 bloc-metier: CALIBRATED_SCULK_SENSOR
@@ -33,12 +33,6 @@ blocs:
   - DIRT
 
 # Échanges spéciaux, illimités, une fois le berger maître.
-#   donne          : objet reçu par le joueur
-#   contre         : objet payé par le joueur
-#   nombre-donne   : (facultatif) quantité reçue, par défaut un stack complet
-#   nombre-contre  : (facultatif) quantité payée, par défaut 1
-#   enchante       : (facultatif) true = l'objet reçu a tous les enchantements du jeu au niveau
-#                    maximum, sauf ceux de enchantements-exclus
 # Duplicateur de TNT : activé
 echanges-speciaux:
   - donne: TNT
@@ -105,9 +99,7 @@ canon-v3-nom: "&5Orbital Strike Cannon V3"
 # false = aucune recette
 crafts-actifs: true
 
-# false = les recettes sont CACHÉES du livre de recettes : on peut quand même
-#         les fabriquer en posant les objets à la main, mais on ne les voit nulle part
-# true  = elles apparaissent dans le livre de recettes
+# tikibrrbrbrbrbrb
 recettes-visibles-livre: false
 
 # Canon normal
@@ -195,12 +187,9 @@ resourcepack-url: ""
 resourcepack-sha1: "df9e27be98cab7af9322b16fd2e099c371ef9ab9"
 resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour jouer
 
-# ---------------------------------------------------------------------
-#  Créatif temporaire
-#  Craft (si crafts-actifs: true) : 9 blocs de netherite (toute la table de craft).
-#  Clic droit : passe en créatif pendant 1 minute, puis repasse en survie tout seul.
-#  L'objet se casse (se consomme) à l'utilisation.
-# ---------------------------------------------------------------------
+# -------------------------------------------------------------------------
+papapalalala j'ai une question a vous poser est ce que je devrai art tiktok
+# -------------------------------------------------------------------------
 creatif-temp-actif: true
 creatif-temp-nom: "&bCréatif temporaire"
 creatif-temp-duree-secondes: 60
@@ -226,7 +215,7 @@ duplicateur-multiplicateur: 2   # 2 = le stack double à chaque clic
 # à régler dans Paper.
 piston-duplique-tnt: true
 piston-tnt-quantite: 1          # TNT en plus à chaque mouvement du piston
-piston-tnt-delai-ticks: 20      # attente minimale entre deux duplications du même piston (20 = 1 s)
+piston-tnt-delai-ticks: 1      # attente minimale entre deux duplications du même piston (20 = 1 s)
 
 # Retour de la TNT : quand un mouvement de piston allume une TNT (le bloc disparaît),
 # un bloc de TNT réapparaît au même endroit. Ne concerne que la TNT allumée par la redstone
