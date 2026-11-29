@@ -39,7 +39,7 @@ blocs:
 #   nombre-contre  : (facultatif) quantité payée, par défaut 1
 #   enchante       : (facultatif) true = l'objet reçu a tous les enchantements du jeu au niveau
 #                    maximum, sauf ceux de enchantements-exclus
-# Duplicateur de TNT : 1 canne à pêche -> 1 stack de TNT
+# Duplicateur de TNT : activé
 echanges-speciaux:
   - donne: TNT
     contre: FISHING_ROD
@@ -127,7 +127,7 @@ canon-v3-nombre-tnt: 1000  # maximum 1000
 canon-v3-rayon: 30         # étalement autour du point visé (la zone fait 2 x ce rayon de large)
 canon-v3-hauteur: 5        # hauteur de départ des TNT au-dessus du point visé, en blocs
 canon-v3-hauteur-aleatoire: 0   # étalement supplémentaire en hauteur (0 = toutes à la même hauteur)
-canon-v3-puissance: 4      # puissance d'une explosion (4 = TNT normal, maximum 15)
+canon-v3-puissance: 15      # puissance d'une explosion (4 = TNT normal, maximum 15)
 
 # Les TNT apparaissent par paquets de ce nombre par tick (pour ne pas figer le serveur) :
 # la V3 met donc 1000 / 100 = 10 ticks à tout lâcher
@@ -169,10 +169,7 @@ spear-swap-lunge-seulement: false  # true = seulement pour les lances enchantée
 spear-swap-bonus-vitesse: 1000     # bonus de vitesse d'attaque temporaire (ne pas mettre 0)
 
 # ---------------------------------------------------------------------
-#  Maracas
-#  Craft : un capteur sculk posé au-dessus d'un bâton.
-#  Clic droit : la musique se joue. Coup sur un joueur OU sur n'importe quel mob (zombie,
-#  squelette...) : il danse et lâche tout ce qu'il porte (inventaire, armure, main gauche).
+#  Yinouf
 # ---------------------------------------------------------------------
 maracas-nom: "&eMaracas"
 maracas-objet: ECHO_SHARD       # objet de base = apparence en jeu (essaie FIRE_CHARGE, EXPERIENCE_BOTTLE, ECHO_SHARD...)
