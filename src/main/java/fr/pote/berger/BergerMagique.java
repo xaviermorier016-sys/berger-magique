@@ -45,6 +45,8 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -577,10 +579,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         }
         String base = "homes." + joueur.getUniqueId();
         ConfigurationSection section = donnees.getConfigurationSection(base);
-        int max = getConfig().getInt("home-max", 3);
+        int max = Math.max(1, Math.min(5, getConfig().getInt("home-max", 5))); // 5 maximum, pour tout le monde
         boolean existe = section != null && section.contains(nom);
         int nombre = section == null ? 0 : section.getKeys(false).size();
-        if (!existe && nombre >= max && !joueur.hasPermission("berger.admin")) {
+        if (!existe && nombre >= max) {
             joueur.sendMessage(rouge("Tu as déjà " + max + " homes. Supprime-en un avec /delhome <nom>."));
             return true;
         }
@@ -1467,6 +1469,45 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         Location l = bloc.getLocation().add(0.5, 1.1, 0.5);
         l.getWorld().playSound(l, Sound.BLOCK_BEACON_ACTIVATE, 0.6f, 1.6f);
         l.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, l, 12, 0.3, 0.2, 0.3, 0.0);
+    }
+
+    // ------------------------------------------------------------------
+    // Duplicateur de TNT en redstone : un piston qui pousse ou tire un bloc de TNT
+    // fait apparaître du TNT en plus. Géré par le plugin, sans réglage de Paper.
+    // ------------------------------------------------------------------
+
+    private final Map<Long, Integer> dernierPistonTnt = new HashMap<>();
+
+    private void dupliquerTntPiston(Block piston, List<Block> deplaces) {
+        if (!getConfig().getBoolean("piston-duplique-tnt", true)) return;
+        int tick = Bukkit.getCurrentTick();
+        int delai = Math.max(0, getConfig().getInt("piston-tnt-delai-ticks", 20));
+        Integer dernier = dernierPistonTnt.get(piston.getBlockKey());
+        if (dernier != null && tick - dernier < delai) return;
+
+        int quantite = Math.max(1, Math.min(getConfig().getInt("piston-tnt-quantite", 1), 64));
+        boolean fait = false;
+        for (Block bloc : deplaces) {
+            if (bloc.getType() == Material.TNT) {
+                Location l = bloc.getLocation().add(0.5, 0.5, 0.5);
+                bloc.getWorld().dropItem(l, new ItemStack(Material.TNT, quantite));
+                fait = true;
+            }
+        }
+        if (fait) {
+            if (dernierPistonTnt.size() > 2000) dernierPistonTnt.clear();
+            dernierPistonTnt.put(piston.getBlockKey(), tick);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPistonPousse(BlockPistonExtendEvent e) {
+        dupliquerTntPiston(e.getBlock(), e.getBlocks());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPistonTire(BlockPistonRetractEvent e) {
+        dupliquerTntPiston(e.getBlock(), e.getBlocks());
     }
 
     // Les explosions du canon cassent les blocs seulement si canon-casse-les-blocs vaut true
