@@ -11,13 +11,14 @@
 # (codes couleur avec & : &c rouge, &6 or, &e jaune, &a vert, &b cyan, &l gras)
 nom: "&6Yinouf"
 
-# tututulu marstenshtapenne
+# Bloc à poser à côté d'un villageois adulte pour le transformer en berger magique
 bloc-metier: CALIBRATED_SCULK_SENSOR
 
-# Nombre d'échanges de br avec lui pour qu'il passe maître (0 = maître tout de suite)
+# Nombre d'échanges à faire avec lui pour qu'il passe maître (0 = maître tout de suite)
 echanges-pour-maitre: 0
 
-# Ajoute n'importe quel nom d'objet Minecraft en MAJUSCULES aprt si tu t'appele Yinouf (Elmix).
+# Objets que le maître donne en stack complet contre 1 bloc de terre.
+# Ajoute n'importe quel nom d'objet Minecraft en MAJUSCULES.
 blocs:
   - STONE
   - OAK_LOG
@@ -33,7 +34,13 @@ blocs:
   - DIRT
 
 # Échanges spéciaux, illimités, une fois le berger maître.
-# Duplicateur de TNT : activé
+#   donne          : objet reçu par le joueur
+#   contre         : objet payé par le joueur
+#   nombre-donne   : (facultatif) quantité reçue, par défaut un stack complet
+#   nombre-contre  : (facultatif) quantité payée, par défaut 1
+#   enchante       : (facultatif) true = l'objet reçu a tous les enchantements du jeu au niveau
+#                    maximum, sauf ceux de enchantements-exclus
+# Duplicateur de TNT : 1 canne à pêche -> 1 stack de TNT
 echanges-speciaux:
   - donne: TNT
     contre: FISHING_ROD
@@ -99,19 +106,23 @@ canon-v3-nom: "&5Orbital Strike Cannon V3"
 # false = aucune recette
 crafts-actifs: true
 
-# tikibrrbrbrbrbrb
+# false = les recettes sont CACHÉES du livre de recettes : on peut quand même
+#         les fabriquer en posant les objets à la main, mais on ne les voit nulle part
+# true  = elles apparaissent dans le livre de recettes
 recettes-visibles-livre: false
 
 # Canon normal
 canon-nombre-tnt: 200      # maximum 200
 canon-rayon: 12            # étalement autour du point visé, en blocs
 canon-hauteur: 40          # hauteur de départ des TNT au-dessus du point visé
+canon-hauteur-aleatoire: 15     # étalement supplémentaire en hauteur
 canon-puissance: 4         # puissance d'une explosion (4 = TNT normal, maximum 15)
 
 # Canon V2 : plus de TNT, plus larges, plus puissantes
 canon-v2-nombre-tnt: 500   # maximum 500
 canon-v2-rayon: 40
 canon-v2-hauteur: 50
+canon-v2-hauteur-aleatoire: 15
 canon-v2-puissance: 8
 
 # Canon V3 : 1000 TNT réparties sur une grande zone, qui tombent de seulement 5 blocs de haut
@@ -161,10 +172,14 @@ spear-swap-lunge-seulement: false  # true = seulement pour les lances enchantée
 spear-swap-bonus-vitesse: 1000     # bonus de vitesse d'attaque temporaire (ne pas mettre 0)
 
 # ---------------------------------------------------------------------
-#  Yinouf
+#  Maracas
+#  S'obtiennent chez le berger magique (ou au craft si crafts-actifs: true).
+#  Clic droit : la musique se joue. Coup sur un joueur OU sur n'importe quel mob (zombie,
+#  squelette...) : il danse et lâche tout ce qu'il porte (inventaire, armure, main gauche).
 # ---------------------------------------------------------------------
 maracas-nom: "&eMaracas"
 maracas-objet: ECHO_SHARD       # objet de base = apparence en jeu (essaie FIRE_CHARGE, EXPERIENCE_BOTTLE, ECHO_SHARD...)
+maracas-capteur: SCULK_SENSOR     # capteur du craft des maracas (si crafts-actifs: true)
 maracas-modele: ""                # laisse vide si resourcepack-url est rempli ; sinon "berger:maracas" si le pack est installé autrement
 maracas-danse-secondes: 5         # durée de la danse de l'adversaire
 maracas-fait-lacher-inventaire: true
@@ -187,12 +202,15 @@ resourcepack-url: ""
 resourcepack-sha1: "df9e27be98cab7af9322b16fd2e099c371ef9ab9"
 resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour jouer
 
-# -------------------------------------------------------------------------
-papapalalala j'ai une question a vous poser est ce que je devrai art tiktok
-# -------------------------------------------------------------------------
-temp-actif: true
-temp-nom: "&bYinouf"
-temp-duree-secondes: 60
+# ---------------------------------------------------------------------
+#  Créatif temporaire
+#  Craft (si crafts-actifs: true) : 9 blocs de netherite (toute la table de craft).
+#  Clic droit : passe en créatif pendant 1 minute, puis repasse en survie tout seul.
+#  L'objet se casse (se consomme) à l'utilisation.
+# ---------------------------------------------------------------------
+creatif-temp-actif: true
+creatif-temp-nom: "&bYinouf"
+creatif-temp-duree-secondes: 60
 
 # ---------------------------------------------------------------------
 #  TPA, homes et duplicateur de TNT
