@@ -125,12 +125,14 @@ maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
 # ---------------------------------------------------------------------
 #  Texture des maracas (pack de ressources)
 #  Le fichier resourcepack/berger-maracas.zip du dépôt GitHub contient la texture.
-#  Le plugin l'envoie aux joueurs quand ils se connectent, et les maracas prennent alors
-#  la texture. Le lien ci-dessous ne marche que si le dépôt GitHub est PUBLIC ;
-#  sinon, mets le zip sur un autre hébergeur et remplace le lien.
-#  Mets "" pour ne pas envoyer de pack : les maracas ressemblent alors à un capteur sculk.
+#  Si un lien est écrit ci-dessous, le plugin envoie le pack aux joueurs à la connexion
+#  et les maracas prennent la texture. Vide = aucun pack : les maracas ressemblent à un
+#  capteur sculk et tout le reste marche pareil.
+#  Pour l'activer : rends le dépôt GitHub PUBLIC et colle ce lien (ou héberge le zip ailleurs) :
+#  https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/berger-maracas.zip
+#  (le dépôt est privé : avec ce lien, les joueurs auraient une erreur de téléchargement)
 # ---------------------------------------------------------------------
-resourcepack-url: "https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/berger-maracas.zip"
+resourcepack-url: ""
 resourcepack-sha1: "df9e27be98cab7af9322b16fd2e099c371ef9ab9"
 resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour jouer
 
