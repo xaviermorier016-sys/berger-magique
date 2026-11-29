@@ -12,17 +12,22 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Item;
@@ -40,6 +45,7 @@ import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -48,6 +54,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.inventory.PlayerInventory;
@@ -56,6 +63,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 
 import java.io.File;
@@ -83,7 +91,9 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleRecetteMaracas;
 
     private final Map<UUID, Long> dernierRtp = new HashMap<>();
-    private final Map<UUID, Long> dernierChangementArme = new HashMap<>();
+    private NamespacedKey cleBonusLance;
+    private final Set<UUID> jabArme = new HashSet<>();
+    private final Map<UUID, BukkitTask> expirationsJab = new HashMap<>();
     private final Map<UUID, Long> dernierChant = new HashMap<>();
     private final Map<UUID, Long> dernierMaracas = new HashMap<>();
     private final Set<UUID> rtpEnCours = ConcurrentHashMap.newKeySet();
@@ -103,6 +113,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cleRecetteCanon = new NamespacedKey(this, "orbital_strike_cannon");
         cleMaracas = new NamespacedKey(this, "maracas");
         cleRecetteMaracas = new NamespacedKey(this, "maracas_recette");
+        cleBonusLance = new NamespacedKey(this, "bonus_lance");
 
         fichierDonnees = new File(getDataFolder(), "donnees.yml");
         donnees = YamlConfiguration.loadConfiguration(fichierDonnees);
@@ -505,7 +516,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         UUID id = joueur.getUniqueId();
         Long fin = enCombatJusqua.remove(id);
         dernierRtp.remove(id);
-        dernierChangementArme.remove(id);
+        retirerBonusLance(joueur);
 
         boolean enCombat = fin != null && fin > System.currentTimeMillis();
         if (enCombat && getConfig().getBoolean("anti-deco-combat", true) && !getServer().isStopping()) {
@@ -550,34 +561,73 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     }
 
     // ------------------------------------------------------------------
-    // attribute swap (masse / lance)
+    // Attribute swap avec la lance (Lunge)
+    // En passant la barre rapide sur une lance, le premier coup (jab) est sans
+    // cooldown : le Lunge part tout de suite. La masse n'est pas modifiée.
     // ------------------------------------------------------------------
 
-    private boolean masseOuLance(ItemStack objet) {
-        if (objet == null) return true;
-        String nom = objet.getType().name();
-        return nom.equals("MACE") || nom.endsWith("_SPEAR");
+    private boolean estLance(ItemStack objet) {
+        return objet != null && objet.getType().name().endsWith("_SPEAR");
     }
 
-    // On retient le moment où le joueur change d'objet en impliquant une masse ou une lance
-    @EventHandler
-    public void onChangementObjet(PlayerItemHeldEvent e) {
-        if (!getConfig().getBoolean("bloquer-attribute-swap", false)) return;
-        PlayerInventory inv = e.getPlayer().getInventory();
-        if (masseOuLance(inv.getItem(e.getPreviousSlot())) || masseOuLance(inv.getItem(e.getNewSlot()))) {
-            dernierChangementArme.put(e.getPlayer().getUniqueId(), System.currentTimeMillis());
+    private boolean aLunge(ItemStack objet) {
+        Enchantment lunge = Registry.ENCHANTMENT.get(NamespacedKey.minecraft("lunge"));
+        return lunge != null && objet.containsEnchantment(lunge);
+    }
+
+    // Bonus temporaire de vitesse d'attaque : le jab est disponible immédiatement
+    private void armerJabLance(Player joueur) {
+        AttributeInstance vitesse = joueur.getAttribute(Attribute.ATTACK_SPEED);
+        if (vitesse == null) return;
+        retirerBonusLance(joueur);
+        double bonus = getConfig().getDouble("spear-swap-bonus-vitesse", 1000.0);
+        vitesse.addTransientModifier(new AttributeModifier(cleBonusLance, bonus,
+                AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.ANY));
+        jabArme.add(joueur.getUniqueId());
+
+        int ticks = getConfig().getInt("spear-swap-duree-ticks", 40);
+        if (ticks > 0) {
+            BukkitTask tache = getServer().getScheduler().runTaskLater(this, () -> retirerBonusLance(joueur), ticks);
+            expirationsJab.put(joueur.getUniqueId(), tache);
         }
     }
 
-    // Un coup donné quelques millisecondes après ce changement est accepté
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onCoupArme(EntityDamageByEntityEvent e) {
-        if (!(e.getDamager() instanceof Player attaquant)) return;
-        Long dernier = dernierChangementArme.get(attaquant.getUniqueId());
-        if (dernier == null) return;
-        long delai = getConfig().getLong("attribute-swap-delai-ms", 150);
-        if (System.currentTimeMillis() - dernier < delai) {
-            e.setCancelled(true);
+    private void retirerBonusLance(Player joueur) {
+        jabArme.remove(joueur.getUniqueId());
+        BukkitTask tache = expirationsJab.remove(joueur.getUniqueId());
+        if (tache != null) tache.cancel();
+        AttributeInstance vitesse = joueur.getAttribute(Attribute.ATTACK_SPEED);
+        if (vitesse != null) vitesse.removeModifier(cleBonusLance);
+    }
+
+    // Changement d'objet dans la barre rapide : lance -> coup gratuit, autre objet -> bonus retiré
+    @EventHandler
+    public void onChangementObjet(PlayerItemHeldEvent e) {
+        if (!getConfig().getBoolean("spear-swap-actif", true)) return;
+        Player joueur = e.getPlayer();
+        ItemStack nouveau = joueur.getInventory().getItem(e.getNewSlot());
+        boolean lungeOk = !getConfig().getBoolean("spear-swap-lunge-seulement", false)
+                || (nouveau != null && aLunge(nouveau));
+        if (estLance(nouveau) && lungeOk) {
+            armerJabLance(joueur);
+        } else {
+            retirerBonusLance(joueur);
+        }
+    }
+
+    // Dès le premier coup, on retire le bonus un instant plus tard (le Lunge a eu le temps de partir)
+    @EventHandler
+    public void onSwingLance(PlayerAnimationEvent e) {
+        Player joueur = e.getPlayer();
+        if (!jabArme.contains(joueur.getUniqueId())) return;
+        if (!estLance(joueur.getInventory().getItemInMainHand())) return;
+        getServer().getScheduler().runTaskLater(this, () -> retirerBonusLance(joueur), 2L);
+    }
+
+    @Override
+    public void onDisable() {
+        for (Player joueur : getServer().getOnlinePlayers()) {
+            retirerBonusLance(joueur);
         }
     }
 
@@ -830,8 +880,22 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     }
 
     private ItemStack creerMaracas() {
-        ItemStack maracas = new ItemStack(Material.BLAZE_ROD);
+        Material base = Material.matchMaterial(getConfig().getString("maracas-objet", "SCULK_SENSOR"));
+        if (base == null || !base.isItem()) {
+            getLogger().warning("maracas-objet inconnu dans la config, SCULK_SENSOR utilisé.");
+            base = Material.SCULK_SENSOR;
+        }
+        ItemStack maracas = new ItemStack(base);
         ItemMeta meta = maracas.getItemMeta();
+        String modele = getConfig().getString("maracas-modele", "");
+        if (modele != null && !modele.isBlank()) {
+            NamespacedKey cleModele = NamespacedKey.fromString(modele.trim());
+            if (cleModele != null) {
+                meta.setItemModel(cleModele);
+            } else {
+                getLogger().warning("maracas-modele invalide dans la config : " + modele);
+            }
+        }
         meta.displayName(texte(getConfig().getString("maracas-nom", "&eMaracas")).decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(cleMaracas, PersistentDataType.BYTE, (byte) 1);
         maracas.setItemMeta(meta);
@@ -839,7 +903,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     }
 
     private boolean estMaracas(ItemStack objet) {
-        return objet != null && objet.getType() == Material.BLAZE_ROD && objet.hasItemMeta()
+        return objet != null && objet.hasItemMeta()
                 && objet.getItemMeta().getPersistentDataContainer().has(cleMaracas, PersistentDataType.BYTE);
     }
 
@@ -860,11 +924,11 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // Clic droit avec les maracas : la musique se joue
     @EventHandler
     public void onClicMaracas(PlayerInteractEvent e) {
-        if (e.getHand() != EquipmentSlot.HAND) return;
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         if (!estMaracas(e.getItem())) return;
 
-        e.setCancelled(true);
+        e.setCancelled(true); // pas de pose de bloc, quelle que soit la main
+        if (e.getHand() != EquipmentSlot.HAND) return;
         Player joueur = e.getPlayer();
         if (!joueur.hasPermission("berger.maracas")) return;
 

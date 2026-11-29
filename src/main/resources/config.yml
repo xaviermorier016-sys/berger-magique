@@ -91,10 +91,13 @@ combat-secondes: 30
 # true = si un joueur se déconnecte pendant un combat, il meurt et lâche son inventaire
 anti-deco-combat: true
 
-# Anti attribute swap : true = un coup avec une masse ou une lance est annulé s'il
-# est donné juste après un changement d'objet dans la barre rapide
-bloquer-attribute-swap: true
-attribute-swap-delai-ms: 150   # fenêtre de blocage, en millisecondes
+# Attribute swap avec la lance : en passant la barre rapide sur une lance,
+# le premier coup (jab) est sans cooldown, donc le Lunge (même Lunge III) part tout de suite.
+# La masse n'est pas modifiée : son attribute swap marche comme dans le jeu normal.
+spear-swap-actif: true
+spear-swap-duree-ticks: 40         # durée du coup gratuit (20 ticks = 1 s ; 0 = jusqu'à ce qu'il soit utilisé)
+spear-swap-lunge-seulement: false  # true = seulement pour les lances enchantées Lunge
+spear-swap-bonus-vitesse: 1000     # bonus de vitesse d'attaque temporaire (ne pas mettre 0)
 
 # ---------------------------------------------------------------------
 #  Maracas
@@ -102,6 +105,8 @@ attribute-swap-delai-ms: 150   # fenêtre de blocage, en millisecondes
 #  Clic droit : la musique se joue. Coup sur un joueur : il danse et lâche son inventaire.
 # ---------------------------------------------------------------------
 maracas-nom: "&eMaracas"
+maracas-objet: SCULK_SENSOR       # objet de base = apparence en jeu (essaie FIRE_CHARGE, EXPERIENCE_BOTTLE, ECHO_SHARD...)
+maracas-modele: ""                # facultatif : modèle d'un pack de ressources, par exemple "berger:maracas"
 maracas-capteur: SCULK_SENSOR     # ou CALIBRATED_SCULK_SENSOR (redémarrage nécessaire)
 maracas-danse-secondes: 5         # durée de la danse de l'adversaire
 maracas-fait-lacher-inventaire: true
