@@ -185,6 +185,22 @@ resourcepack-sha1: "df9e27be98cab7af9322b16fd2e099c371ef9ab9"
 resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour jouer
 
 # ---------------------------------------------------------------------
+#  TPA, homes et duplicateur de TNT
+#  Commandes : /tpa <joueur>, /tpahere <joueur>, /tpaccept, /tpdeny,
+#              /sethome [nom], /home [nom], /delhome <nom>, /homes
+#  (pendant un combat, toutes les commandes sont bloquées, donc /home et /tpa aussi)
+# ---------------------------------------------------------------------
+tpa-expiration-secondes: 60   # durée de validité d'une demande de TPA
+home-max: 3                   # nombre de homes par joueur (les ops sont illimités)
+tp-delai-secondes: 3          # attente minimale entre deux téléportations (/home, /tpa)
+
+# Duplicateur de TNT : un dropper spécial. Clic droit dessus avec des TNT en main
+# (sans être accroupi) : le stack de TNT est multiplié, jusqu'à 64.
+# Craft (si crafts-actifs: true) : dropper au centre + 8 TNT autour.
+duplicateur-nom: "&cDuplicateur de TNT"
+duplicateur-multiplicateur: 2   # 2 = le stack double à chaque clic
+
+# ---------------------------------------------------------------------
 #  Wardens
 # ---------------------------------------------------------------------
 

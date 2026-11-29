@@ -7,6 +7,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -22,10 +23,12 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
+import org.bukkit.block.Dropper;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.ArmorStand;
@@ -41,6 +44,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -94,6 +98,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleTnt;
     private NamespacedKey cleRecetteCanon;
     private NamespacedKey cleMaracas;
+    private NamespacedKey cleDuplicateur;
+    private NamespacedKey cleRecetteDuplicateur;
     private NamespacedKey cleRecetteMaracas;
 
     private final Map<UUID, Long> dernierRtp = new HashMap<>();
@@ -118,6 +124,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cleTnt = new NamespacedKey(this, "tnt_orbital");
         cleRecetteCanon = new NamespacedKey(this, "orbital_strike_cannon");
         cleMaracas = new NamespacedKey(this, "maracas");
+        cleDuplicateur = new NamespacedKey(this, "duplicateur_tnt");
+        cleRecetteDuplicateur = new NamespacedKey(this, "duplicateur_tnt_recette");
         cleRecetteMaracas = new NamespacedKey(this, "maracas_recette");
         cleBonusLance = new NamespacedKey(this, "bonus_lance");
 
@@ -128,8 +136,13 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         getCommand("rtp").setExecutor(this);
         getCommand("cooldown").setExecutor(this);
         getCommand("cooldown").setTabCompleter(this);
+        for (String nom : new String[]{"tpa", "tpahere", "tpaccept", "tpdeny", "sethome", "home", "delhome", "homes"}) {
+            getCommand(nom).setExecutor(this);
+            getCommand(nom).setTabCompleter(this);
+        }
         ajouterRecetteCanon();
         ajouterRecetteMaracas();
+        ajouterRecetteDuplicateur();
         for (Player p : getServer().getOnlinePlayers()) {
             majVisibiliteRecettes(p);
         }
@@ -170,16 +183,44 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
 
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-        if (cmd.getName().equalsIgnoreCase("rtp")) return commandeRtp(sender);
-        if (cmd.getName().equalsIgnoreCase("cooldown")) return commandeCooldown(sender, args);
-        return false;
+        switch (cmd.getName().toLowerCase()) {
+            case "rtp": return commandeRtp(sender);
+            case "cooldown": return commandeCooldown(sender, args);
+            case "tpa": return commandeTpa(sender, args, false);
+            case "tpahere": return commandeTpa(sender, args, true);
+            case "tpaccept": return commandeTpReponse(sender, true);
+            case "tpdeny": return commandeTpReponse(sender, false);
+            case "sethome": return commandeSetHome(sender, args);
+            case "home": return commandeHome(sender, args);
+            case "delhome": return commandeDelHome(sender, args);
+            case "homes": return commandeHomes(sender);
+            default: return false;
+        }
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
-        if (cmd.getName().equalsIgnoreCase("cooldown") && sender.hasPermission("berger.admin")) {
+        String nomCmd = cmd.getName().toLowerCase();
+        if (nomCmd.equals("cooldown") && sender.hasPermission("berger.admin")) {
             if (args.length == 1) return List.of("nether", "end");
             if (args.length == 2) return List.of("off", "1d", "2d", "3d", "12h");
+        }
+        if ((nomCmd.equals("tpa") || nomCmd.equals("tpahere")) && args.length == 1) {
+            List<String> noms = new ArrayList<>();
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (!p.equals(sender) && p.getName().toLowerCase().startsWith(args[0].toLowerCase())) noms.add(p.getName());
+            }
+            return noms;
+        }
+        if ((nomCmd.equals("home") || nomCmd.equals("delhome")) && args.length == 1 && sender instanceof Player joueur) {
+            ConfigurationSection section = donnees.getConfigurationSection("homes." + joueur.getUniqueId());
+            List<String> noms = new ArrayList<>();
+            if (section != null) {
+                for (String nom : section.getKeys(false)) {
+                    if (nom.startsWith(args[0].toLowerCase())) noms.add(nom);
+                }
+            }
+            return noms;
         }
         return List.of();
     }
@@ -411,6 +452,218 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     }
 
     // ------------------------------------------------------------------
+    // TPA : demandes de téléportation entre joueurs
+    // ------------------------------------------------------------------
+
+    private record Demande(UUID de, boolean ici, long expire) {}
+
+    private final Map<UUID, Demande> demandes = new HashMap<>();   // clé = joueur qui reçoit la demande
+    private final Map<UUID, Long> dernierTp = new HashMap<>();
+
+    // /tpa <joueur> : demande à aller chez lui ; /tpahere <joueur> : demande qu'il vienne chez toi
+    private boolean commandeTpa(CommandSender sender, String[] args, boolean ici) {
+        if (!(sender instanceof Player joueur)) {
+            sender.sendMessage("Commande réservée aux joueurs.");
+            return true;
+        }
+        if (!joueur.hasPermission("berger.tpa")) {
+            joueur.sendMessage(rouge("Tu n'as pas la permission."));
+            return true;
+        }
+        if (args.length != 1) {
+            joueur.sendMessage(rouge("Usage : /" + (ici ? "tpahere" : "tpa") + " <joueur>"));
+            return true;
+        }
+        Player cible = Bukkit.getPlayerExact(args[0]);
+        if (cible == null) {
+            joueur.sendMessage(rouge("Joueur introuvable ou hors ligne."));
+            return true;
+        }
+        if (cible.equals(joueur)) {
+            joueur.sendMessage(rouge("Tu ne peux pas t'envoyer une demande à toi-même."));
+            return true;
+        }
+        long expire = System.currentTimeMillis() + 1000L * Math.max(5, getConfig().getInt("tpa-expiration-secondes", 60));
+        demandes.put(cible.getUniqueId(), new Demande(joueur.getUniqueId(), ici, expire));
+        joueur.sendMessage(Component.text("Demande envoyée à " + cible.getName() + ".", NamedTextColor.GREEN));
+        cible.sendMessage(Component.text(joueur.getName()
+                + (ici ? " veut que tu te téléportes à lui." : " veut se téléporter à toi."), NamedTextColor.YELLOW)
+                .append(Component.text(" /tpaccept pour accepter, /tpdeny pour refuser.", NamedTextColor.GRAY)));
+        return true;
+    }
+
+    // /tpaccept et /tpdeny
+    private boolean commandeTpReponse(CommandSender sender, boolean accepter) {
+        if (!(sender instanceof Player joueur)) {
+            sender.sendMessage("Commande réservée aux joueurs.");
+            return true;
+        }
+        if (!joueur.hasPermission("berger.tpa")) {
+            joueur.sendMessage(rouge("Tu n'as pas la permission."));
+            return true;
+        }
+        Demande d = demandes.remove(joueur.getUniqueId());
+        if (d == null || d.expire() < System.currentTimeMillis()) {
+            joueur.sendMessage(rouge("Aucune demande de téléportation en attente."));
+            return true;
+        }
+        Player demandeur = Bukkit.getPlayer(d.de());
+        if (demandeur == null) {
+            joueur.sendMessage(rouge("Ce joueur s'est déconnecté."));
+            return true;
+        }
+        if (!accepter) {
+            joueur.sendMessage(Component.text("Demande refusée.", NamedTextColor.YELLOW));
+            demandeur.sendMessage(rouge(joueur.getName() + " a refusé ta demande."));
+            return true;
+        }
+        Player voyageur = d.ici() ? joueur : demandeur;
+        Player destination = d.ici() ? demandeur : joueur;
+        if (teleporter(voyageur, destination.getLocation(), "chez " + destination.getName())) {
+            demandeur.sendMessage(Component.text(joueur.getName() + " a accepté ta demande.", NamedTextColor.GREEN));
+        } else if (voyageur != joueur) {
+            joueur.sendMessage(rouge(voyageur.getName() + " doit attendre un peu avant de se téléporter."));
+        }
+        return true;
+    }
+
+    // Téléportation commune à /tpa et /home, avec un petit délai entre deux téléportations
+    private boolean teleporter(Player joueur, Location lieu, String ou) {
+        long maintenant = System.currentTimeMillis();
+        long delai = getConfig().getLong("tp-delai-secondes", 3) * 1000L;
+        Long dernier = dernierTp.get(joueur.getUniqueId());
+        if (dernier != null && maintenant - dernier < delai) {
+            long reste = (delai - (maintenant - dernier) + 999) / 1000;
+            joueur.sendMessage(rouge("Attends encore " + reste + " s avant de te téléporter."));
+            return false;
+        }
+        dernierTp.put(joueur.getUniqueId(), maintenant);
+        joueur.leaveVehicle();
+        joueur.teleportAsync(lieu).whenComplete((ok, erreur) ->
+                getServer().getScheduler().runTask(this, () -> {
+                    if (erreur == null && Boolean.TRUE.equals(ok)) {
+                        joueur.sendMessage(Component.text("Téléporté " + ou + ".", NamedTextColor.GREEN));
+                    } else {
+                        joueur.sendMessage(rouge("La téléportation a échoué."));
+                    }
+                }));
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Homes : /sethome [nom], /home [nom], /delhome <nom>, /homes
+    // (enregistrés dans donnees.yml, au nom du joueur)
+    // ------------------------------------------------------------------
+
+    private boolean peutHome(CommandSender sender) {
+        if (!(sender instanceof Player joueur)) {
+            sender.sendMessage("Commande réservée aux joueurs.");
+            return false;
+        }
+        if (!joueur.hasPermission("berger.home")) {
+            joueur.sendMessage(rouge("Tu n'as pas la permission."));
+            return false;
+        }
+        return true;
+    }
+
+    private boolean commandeSetHome(CommandSender sender, String[] args) {
+        if (!peutHome(sender)) return true;
+        Player joueur = (Player) sender;
+        String nom = args.length > 0 ? args[0].toLowerCase() : "home";
+        if (!nom.matches("[a-z0-9_-]{1,16}")) {
+            joueur.sendMessage(rouge("Nom invalide : lettres, chiffres, - et _ (16 caractères maximum)."));
+            return true;
+        }
+        String base = "homes." + joueur.getUniqueId();
+        ConfigurationSection section = donnees.getConfigurationSection(base);
+        int max = getConfig().getInt("home-max", 3);
+        boolean existe = section != null && section.contains(nom);
+        int nombre = section == null ? 0 : section.getKeys(false).size();
+        if (!existe && nombre >= max && !joueur.hasPermission("berger.admin")) {
+            joueur.sendMessage(rouge("Tu as déjà " + max + " homes. Supprime-en un avec /delhome <nom>."));
+            return true;
+        }
+        Location l = joueur.getLocation();
+        String chemin = base + "." + nom;
+        donnees.set(chemin + ".monde", l.getWorld().getName());
+        donnees.set(chemin + ".x", l.getX());
+        donnees.set(chemin + ".y", l.getY());
+        donnees.set(chemin + ".z", l.getZ());
+        donnees.set(chemin + ".yaw", (double) l.getYaw());
+        donnees.set(chemin + ".pitch", (double) l.getPitch());
+        sauvegarderDonnees();
+        joueur.sendMessage(Component.text("Home « " + nom + " » enregistré.", NamedTextColor.GREEN));
+        return true;
+    }
+
+    private boolean commandeHome(CommandSender sender, String[] args) {
+        if (!peutHome(sender)) return true;
+        Player joueur = (Player) sender;
+        ConfigurationSection section = donnees.getConfigurationSection("homes." + joueur.getUniqueId());
+        if (section == null || section.getKeys(false).isEmpty()) {
+            joueur.sendMessage(rouge("Tu n'as aucun home. Utilise /sethome."));
+            return true;
+        }
+        String nom;
+        if (args.length > 0) {
+            nom = args[0].toLowerCase();
+        } else if (section.contains("home")) {
+            nom = "home";
+        } else if (section.getKeys(false).size() == 1) {
+            nom = section.getKeys(false).iterator().next();
+        } else {
+            joueur.sendMessage(Component.text("Tes homes : " + String.join(", ", section.getKeys(false))
+                    + "  (/home <nom>)", NamedTextColor.YELLOW));
+            return true;
+        }
+        ConfigurationSection h = section.getConfigurationSection(nom);
+        if (h == null) {
+            joueur.sendMessage(rouge("Home introuvable : " + nom));
+            return true;
+        }
+        World monde = Bukkit.getWorld(h.getString("monde", ""));
+        if (monde == null) {
+            joueur.sendMessage(rouge("Le monde de ce home n'existe plus."));
+            return true;
+        }
+        Location lieu = new Location(monde, h.getDouble("x"), h.getDouble("y"), h.getDouble("z"),
+                (float) h.getDouble("yaw"), (float) h.getDouble("pitch"));
+        teleporter(joueur, lieu, "au home « " + nom + " »");
+        return true;
+    }
+
+    private boolean commandeDelHome(CommandSender sender, String[] args) {
+        if (!peutHome(sender)) return true;
+        Player joueur = (Player) sender;
+        if (args.length != 1) {
+            joueur.sendMessage(rouge("Usage : /delhome <nom>"));
+            return true;
+        }
+        String chemin = "homes." + joueur.getUniqueId() + "." + args[0].toLowerCase();
+        if (!donnees.contains(chemin)) {
+            joueur.sendMessage(rouge("Home introuvable : " + args[0]));
+            return true;
+        }
+        donnees.set(chemin, null);
+        sauvegarderDonnees();
+        joueur.sendMessage(Component.text("Home « " + args[0].toLowerCase() + " » supprimé.", NamedTextColor.YELLOW));
+        return true;
+    }
+
+    private boolean commandeHomes(CommandSender sender) {
+        if (!peutHome(sender)) return true;
+        Player joueur = (Player) sender;
+        ConfigurationSection section = donnees.getConfigurationSection("homes." + joueur.getUniqueId());
+        if (section == null || section.getKeys(false).isEmpty()) {
+            joueur.sendMessage(rouge("Tu n'as aucun home. Utilise /sethome."));
+        } else {
+            joueur.sendMessage(Component.text("Tes homes : " + String.join(", ", section.getKeys(false)), NamedTextColor.YELLOW));
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------
     // Verrou du Nether et de l'End (avec chrono)
     // ------------------------------------------------------------------
 
@@ -522,6 +775,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         UUID id = joueur.getUniqueId();
         Long fin = enCombatJusqua.remove(id);
         dernierRtp.remove(id);
+        demandes.remove(id);
+        dernierTp.remove(id);
         retirerBonusLance(joueur);
 
         boolean enCombat = fin != null && fin > System.currentTimeMillis();
@@ -904,7 +1159,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // (recettes-visibles-livre: false), mais restent fabricables en posant les objets à la main
     private void majVisibiliteRecettes(Player joueur) {
         boolean visibles = getConfig().getBoolean("recettes-visibles-livre", false);
-        for (NamespacedKey cle : new NamespacedKey[]{cleRecetteCanon, cleRecetteMaracas}) {
+        for (NamespacedKey cle : new NamespacedKey[]{cleRecetteCanon, cleRecetteMaracas, cleRecetteDuplicateur}) {
             if (visibles) {
                 joueur.discoverRecipe(cle);
             } else {
@@ -917,7 +1172,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     @EventHandler
     public void onDecouverteRecette(PlayerRecipeDiscoverEvent e) {
         NamespacedKey cle = e.getRecipe();
-        if ((cle.equals(cleRecetteCanon) || cle.equals(cleRecetteMaracas))
+        if ((cle.equals(cleRecetteCanon) || cle.equals(cleRecetteMaracas) || cle.equals(cleRecetteDuplicateur))
                 && !getConfig().getBoolean("recettes-visibles-livre", false)) {
             e.setCancelled(true);
         }
@@ -1130,6 +1385,88 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             }
             ecoules[0] += 2;
         }, 0L, 2L);
+    }
+
+    // ------------------------------------------------------------------
+    // Duplicateur de TNT : un dropper spécial. Clic droit dessus avec des TNT en main
+    // (sans être accroupi) : le stack de TNT est multiplié.
+    // ------------------------------------------------------------------
+
+    private ItemStack creerDuplicateur() {
+        ItemStack objet = new ItemStack(Material.DROPPER);
+        ItemMeta meta = objet.getItemMeta();
+        meta.displayName(texte(getConfig().getString("duplicateur-nom", "&cDuplicateur de TNT")).decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(cleDuplicateur, PersistentDataType.BYTE, (byte) 1);
+        objet.setItemMeta(meta);
+        return objet;
+    }
+
+    private boolean estObjetDuplicateur(ItemStack objet) {
+        return objet != null && objet.getType() == Material.DROPPER && objet.hasItemMeta()
+                && objet.getItemMeta().getPersistentDataContainer().has(cleDuplicateur, PersistentDataType.BYTE);
+    }
+
+    private boolean estBlocDuplicateur(Block bloc) {
+        return bloc.getType() == Material.DROPPER && bloc.getState() instanceof Dropper dropper
+                && dropper.getPersistentDataContainer().has(cleDuplicateur, PersistentDataType.BYTE);
+    }
+
+    // Recette : dropper au centre, 8 TNT autour
+    private void ajouterRecetteDuplicateur() {
+        if (!getConfig().getBoolean("crafts-actifs", false)) return;
+        ShapedRecipe recette = new ShapedRecipe(cleRecetteDuplicateur, creerDuplicateur());
+        recette.shape("TTT", "TDT", "TTT");
+        recette.setIngredient('T', Material.TNT);
+        recette.setIngredient('D', Material.DROPPER);
+        getServer().addRecipe(recette);
+    }
+
+    // Le bloc posé garde la marque du duplicateur
+    @EventHandler(ignoreCancelled = true)
+    public void onPoseDuplicateur(BlockPlaceEvent e) {
+        if (!estObjetDuplicateur(e.getItemInHand())) return;
+        if (e.getBlockPlaced().getState() instanceof Dropper dropper) {
+            dropper.getPersistentDataContainer().set(cleDuplicateur, PersistentDataType.BYTE, (byte) 1);
+            dropper.update();
+        }
+    }
+
+    // Cassé, il redonne un duplicateur (pas un dropper normal)
+    @EventHandler(ignoreCancelled = true)
+    public void onCasseDuplicateur(BlockBreakEvent e) {
+        if (!estBlocDuplicateur(e.getBlock())) return;
+        e.setDropItems(false);
+        if (e.getPlayer().getGameMode() != GameMode.CREATIVE) {
+            Location l = e.getBlock().getLocation().add(0.5, 0.5, 0.5);
+            l.getWorld().dropItemNaturally(l, creerDuplicateur());
+        }
+    }
+
+    @EventHandler
+    public void onClicDuplicateur(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getHand() != EquipmentSlot.HAND) return;
+        Block bloc = e.getClickedBlock();
+        if (bloc == null || !estBlocDuplicateur(bloc)) return;
+        Player joueur = e.getPlayer();
+        if (joueur.isSneaking()) return; // accroupi : on ouvre le dropper normalement
+
+        e.setCancelled(true);
+        if (!joueur.hasPermission("berger.duplicateur")) return;
+        ItemStack main = joueur.getInventory().getItemInMainHand();
+        if (main.getType() != Material.TNT) {
+            joueur.sendMessage(Component.text("Tiens des TNT en main et fais clic droit sur le duplicateur.", NamedTextColor.GRAY));
+            return;
+        }
+        int fois = Math.max(2, getConfig().getInt("duplicateur-multiplicateur", 2));
+        int nouveau = Math.min(Material.TNT.getMaxStackSize(), main.getAmount() * fois);
+        if (nouveau <= main.getAmount()) {
+            joueur.sendMessage(Component.text("Ton stack de TNT est déjà plein.", NamedTextColor.GRAY));
+            return;
+        }
+        main.setAmount(nouveau);
+        Location l = bloc.getLocation().add(0.5, 1.1, 0.5);
+        l.getWorld().playSound(l, Sound.BLOCK_BEACON_ACTIVATE, 0.6f, 1.6f);
+        l.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, l, 12, 0.3, 0.2, 0.3, 0.0);
     }
 
     // Les explosions du canon cassent les blocs seulement si canon-casse-les-blocs vaut true
