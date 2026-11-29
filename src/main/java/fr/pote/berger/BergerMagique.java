@@ -68,6 +68,7 @@ import org.bukkit.util.BoundingBox;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -701,21 +702,34 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             liste.add(r);
         }
 
-        // Échanges spéciaux (config : echanges-speciaux), par exemple une canne à pêche contre un stack de TNT
+        // Échanges spéciaux (config : echanges-speciaux), par exemple une canne à pêche contre un stack de TNT.
+        // "donne" peut aussi valoir ORBITAL_STRIKE_CANNON, ORBITAL_STRIKE_CANNON_V2 ou MARACAS.
         for (Map<?, ?> m : getConfig().getMapList("echanges-speciaux")) {
-            Material donne = Material.matchMaterial(String.valueOf(m.get("donne")));
             Material contre = Material.matchMaterial(String.valueOf(m.get("contre")));
-            if (donne == null || contre == null || !donne.isItem() || !contre.isItem()) {
+            ItemStack donne = objetSpecial(String.valueOf(m.get("donne")), entier(m.get("nombre-donne"), -1));
+            if (donne == null || contre == null || !contre.isItem()) {
                 getLogger().warning("Échange spécial invalide dans la config : " + m);
                 continue;
             }
-            int nbDonne = Math.max(1, Math.min(entier(m.get("nombre-donne"), donne.getMaxStackSize()), donne.getMaxStackSize()));
             int nbContre = Math.max(1, Math.min(entier(m.get("nombre-contre"), 1), contre.getMaxStackSize()));
-            MerchantRecipe r = new MerchantRecipe(new ItemStack(donne, nbDonne), 0, Integer.MAX_VALUE, false);
+            MerchantRecipe r = new MerchantRecipe(donne, 0, Integer.MAX_VALUE, false);
             r.addIngredient(new ItemStack(contre, nbContre));
             liste.add(r);
         }
         return liste;
+    }
+
+    // Objet reçu dans un échange spécial : un de nos objets, ou n'importe quel objet Minecraft
+    // (nombre <= 0 : un stack complet pour les objets normaux)
+    private ItemStack objetSpecial(String nom, int nombre) {
+        String cle = nom.trim().toUpperCase();
+        if (cle.equals("ORBITAL_STRIKE_CANNON")) return creerCanon(1);
+        if (cle.equals("ORBITAL_STRIKE_CANNON_V2")) return creerCanon(2);
+        if (cle.equals("MARACAS")) return creerMaracas();
+        Material m = Material.matchMaterial(cle);
+        if (m == null || !m.isItem()) return null;
+        int max = m.getMaxStackSize();
+        return new ItemStack(m, nombre <= 0 ? max : Math.min(nombre, max));
     }
 
     private int entier(Object valeur, int parDefaut) {
@@ -772,6 +786,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // Recette : canne à pêche au centre, 8 TNT autour.
     // Si l'objet du centre est déjà un canon, le résultat devient le canon V2 (voir onPreparationCraft).
     private void ajouterRecetteCanon() {
+        if (!getConfig().getBoolean("crafts-actifs", false)) return;
         ShapedRecipe recette = new ShapedRecipe(cleRecetteCanon, creerCanon(1));
         recette.shape("TTT", "TRT", "TTT");
         recette.setIngredient('T', Material.TNT);
@@ -877,6 +892,28 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     @EventHandler
     public void onConnexion(PlayerJoinEvent e) {
         majVisibiliteRecettes(e.getPlayer());
+
+        // Envoi du pack de ressources (texture des maracas) si une adresse est donnée dans la config
+        String url = getConfig().getString("resourcepack-url", "").trim();
+        if (!url.isEmpty()) {
+            e.getPlayer().setResourcePack(UUID.nameUUIDFromBytes(url.getBytes(StandardCharsets.UTF_8)), url,
+                    hexVersOctets(getConfig().getString("resourcepack-sha1", "")),
+                    texte("&eTexture des maracas"), getConfig().getBoolean("resourcepack-obligatoire", false));
+        }
+    }
+
+    private byte[] hexVersOctets(String hex) {
+        String h = hex == null ? "" : hex.trim();
+        if (h.length() != 40) return null;
+        byte[] octets = new byte[20];
+        try {
+            for (int i = 0; i < 20; i++) {
+                octets[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);
+            }
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+        return octets;
     }
 
     private ItemStack creerMaracas() {
@@ -888,6 +925,9 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         ItemStack maracas = new ItemStack(base);
         ItemMeta meta = maracas.getItemMeta();
         String modele = getConfig().getString("maracas-modele", "");
+        if ((modele == null || modele.isBlank()) && !getConfig().getString("resourcepack-url", "").isBlank()) {
+            modele = "berger:maracas"; // le plugin envoie lui-même le pack : on utilise la texture
+        }
         if (modele != null && !modele.isBlank()) {
             NamespacedKey cleModele = NamespacedKey.fromString(modele.trim());
             if (cleModele != null) {
@@ -909,6 +949,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
 
     // Recette : un capteur sculk au-dessus d'un bâton
     private void ajouterRecetteMaracas() {
+        if (!getConfig().getBoolean("crafts-actifs", false)) return;
         Material capteur = Material.matchMaterial(getConfig().getString("maracas-capteur", "SCULK_SENSOR"));
         if (capteur == null) {
             getLogger().warning("maracas-capteur inconnu dans la config, SCULK_SENSOR utilisé.");
