@@ -30,6 +30,7 @@ blocs:
   - NETHERITE_BLOCK
   - NETHERITE_UPGRADE_SMITHING_TEMPLATE
   - SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE
+  - DIRT
 
 # Échanges spéciaux, illimités, une fois le berger maître.
 #   donne          : objet reçu par le joueur
