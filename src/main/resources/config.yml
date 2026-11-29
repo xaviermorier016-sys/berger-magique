@@ -173,9 +173,6 @@ spear-swap-bonus-vitesse: 1000     # bonus de vitesse d'attaque temporaire (ne p
 
 # ---------------------------------------------------------------------
 #  Maracas
-#  S'obtiennent chez le berger magique (ou au craft si crafts-actifs: true).
-#  Clic droit : la musique se joue. Coup sur un joueur OU sur n'importe quel mob (zombie,
-#  squelette...) : il danse et lâche tout ce qu'il porte (inventaire, armure, main gauche).
 # ---------------------------------------------------------------------
 maracas-nom: "&eMaracas"
 maracas-objet: ECHO_SHARD       # objet de base = apparence en jeu (essaie FIRE_CHARGE, EXPERIENCE_BOTTLE, ECHO_SHARD...)
@@ -203,10 +200,7 @@ resourcepack-sha1: "df9e27be98cab7af9322b16fd2e099c371ef9ab9"
 resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour jouer
 
 # ---------------------------------------------------------------------
-#  Créatif temporaire
-#  Craft (si crafts-actifs: true) : 9 blocs de netherite (toute la table de craft).
-#  Clic droit : passe en créatif pendant 1 minute, puis repasse en survie tout seul.
-#  L'objet se casse (se consomme) à l'utilisation.
+#  papapalalala j'ai une question a vous poser est ce que je dois art tiktok
 # ---------------------------------------------------------------------
 creatif-temp-actif: true
 creatif-temp-nom: "&bYinouf"
