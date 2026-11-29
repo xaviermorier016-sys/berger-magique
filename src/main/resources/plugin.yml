@@ -42,6 +42,9 @@ permissions:
   berger.home:
     description: Permet d'utiliser les homes
     default: true
+  berger.creatiftemp:
+    description: Permet d'utiliser l'objet Créatif temporaire
+    default: true
   berger.duplicateur:
     description: Permet d'utiliser le duplicateur de TNT
     default: true

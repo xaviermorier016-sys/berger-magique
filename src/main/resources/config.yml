@@ -196,6 +196,16 @@ resourcepack-sha1: "df9e27be98cab7af9322b16fd2e099c371ef9ab9"
 resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour jouer
 
 # ---------------------------------------------------------------------
+#  Créatif temporaire
+#  Craft (si crafts-actifs: true) : 9 blocs de netherite (toute la table de craft).
+#  Clic droit : passe en créatif pendant 1 minute, puis repasse en survie tout seul.
+#  L'objet se casse (se consomme) à l'utilisation.
+# ---------------------------------------------------------------------
+creatif-temp-actif: true
+creatif-temp-nom: "&bCréatif temporaire"
+creatif-temp-duree-secondes: 60
+
+# ---------------------------------------------------------------------
 #  TPA, homes et duplicateur de TNT
 #  Commandes : /tpa <joueur>, /tpahere <joueur>, /tpaccept, /tpdeny,
 #              /sethome [nom], /home [nom], /delhome <nom>, /homes
