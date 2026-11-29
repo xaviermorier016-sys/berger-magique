@@ -1,5 +1,6 @@
 package fr.pote.berger;
 
+import com.destroystokyo.paper.event.block.TNTPrimeEvent;
 import io.papermc.paper.event.player.PlayerTradeEvent;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -1555,6 +1556,72 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     @EventHandler(ignoreCancelled = true)
     public void onPistonTire(BlockPistonRetractEvent e) {
         dupliquerTntPiston(e.getBlock(), e.getBlocks());
+    }
+
+    // ------------------------------------------------------------------
+    // Retour de la TNT : quand un mouvement de piston allume une TNT (elle disparaît),
+    // un bloc de TNT réapparaît au même endroit un instant plus tard.
+    // ------------------------------------------------------------------
+
+    private record MouvementPiston(UUID monde, int x, int y, int z, int tick) {}
+
+    private final List<MouvementPiston> mouvementsPiston = new ArrayList<>();
+    private final Map<Long, Integer> dernierRetourTnt = new HashMap<>();
+
+    private void noterMouvementPiston(Block piston) {
+        if (!getConfig().getBoolean("piston-tnt-respawn", true)) return;
+        int tick = Bukkit.getCurrentTick();
+        mouvementsPiston.removeIf(m -> tick - m.tick() > 20);
+        if (mouvementsPiston.size() > 500) mouvementsPiston.clear();
+        mouvementsPiston.add(new MouvementPiston(piston.getWorld().getUID(), piston.getX(), piston.getY(), piston.getZ(), tick));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonPousseNote(BlockPistonExtendEvent e) {
+        noterMouvementPiston(e.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonTireNote(BlockPistonRetractEvent e) {
+        noterMouvementPiston(e.getBlock());
+    }
+
+    // Une TNT allumée par la redstone peu après un mouvement de piston proche : elle revient
+    @EventHandler(ignoreCancelled = true)
+    public void onTntAllumee(TNTPrimeEvent e) {
+        if (!getConfig().getBoolean("piston-tnt-respawn", true)) return;
+        if (e.getReason() != TNTPrimeEvent.PrimeReason.REDSTONE) return;
+
+        Block bloc = e.getBlock();
+        int tick = Bukkit.getCurrentTick();
+        int rayon = Math.max(1, getConfig().getInt("piston-tnt-rayon", 6));
+        boolean pistonProche = false;
+        for (MouvementPiston m : mouvementsPiston) {
+            if (tick - m.tick() > 10 || !m.monde().equals(bloc.getWorld().getUID())) continue;
+            long dx = m.x() - bloc.getX();
+            long dy = m.y() - bloc.getY();
+            long dz = m.z() - bloc.getZ();
+            if (dx * dx + dy * dy + dz * dz <= (long) rayon * rayon) {
+                pistonProche = true;
+                break;
+            }
+        }
+        if (!pistonProche) return;
+
+        // Au plus un retour par endroit et par pause, pour éviter une boucle infinie
+        long cle = bloc.getBlockKey();
+        Integer dernier = dernierRetourTnt.get(cle);
+        int pause = Math.max(1, getConfig().getInt("piston-tnt-respawn-pause-ticks", 20));
+        if (dernier != null && tick - dernier < pause) return;
+        if (dernierRetourTnt.size() > 2000) dernierRetourTnt.clear();
+        dernierRetourTnt.put(cle, tick);
+
+        Location lieu = bloc.getLocation();
+        int delai = Math.max(1, getConfig().getInt("piston-tnt-respawn-delai-ticks", 2));
+        getServer().getScheduler().runTaskLater(this, () -> {
+            Block b = lieu.getBlock();
+            if (b.getType().isAir()) b.setType(Material.TNT);
+        }, delai);
     }
 
     // Les explosions du canon cassent les blocs seulement si canon-casse-les-blocs vaut true

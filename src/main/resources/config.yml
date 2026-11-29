@@ -207,6 +207,14 @@ piston-duplique-tnt: true
 piston-tnt-quantite: 1          # TNT en plus à chaque mouvement du piston
 piston-tnt-delai-ticks: 20      # attente minimale entre deux duplications du même piston (20 = 1 s)
 
+# Retour de la TNT : quand un mouvement de piston allume une TNT (le bloc disparaît),
+# un bloc de TNT réapparaît au même endroit. Ne concerne que la TNT allumée par la redstone
+# près d'un piston, pas celle allumée par le feu, une explosion ou un briquet.
+piston-tnt-respawn: true
+piston-tnt-respawn-delai-ticks: 2     # attente avant le retour du bloc (20 ticks = 1 s)
+piston-tnt-respawn-pause-ticks: 20    # au plus un retour par endroit pendant ce temps (évite les boucles)
+piston-tnt-rayon: 6                   # distance maximale entre le piston et la TNT, en blocs
+
 # ---------------------------------------------------------------------
 #  Wardens
 # ---------------------------------------------------------------------
