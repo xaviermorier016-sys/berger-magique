@@ -793,7 +793,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             enCombatJusqua.remove(joueur.getUniqueId());
             return;
         }
-        if (joueur.hasPermission("berger.admin")) return;
+        if (getConfig().getBoolean("combat-admins-exemptes", false) && joueur.hasPermission("berger.admin")) return;
         e.setCancelled(true);
         joueur.sendMessage(rouge("Tu es en combat : commandes bloquées encore " + ((reste + 999) / 1000) + " s."));
     }
@@ -1620,7 +1620,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         int delai = Math.max(1, getConfig().getInt("piston-tnt-respawn-delai-ticks", 2));
         getServer().getScheduler().runTaskLater(this, () -> {
             Block b = lieu.getBlock();
-            if (b.getType().isAir()) b.setType(Material.TNT);
+            if (b.getType().isAir()) b.setType(Material.TNT, false); // sans mise à jour : elle ne se rallume pas aussitôt
         }, delai);
     }
 

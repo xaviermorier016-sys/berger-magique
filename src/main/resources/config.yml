@@ -140,8 +140,9 @@ rtp-essais: 40             # nombre d'endroits testés avant d'abandonner
 # ---------------------------------------------------------------------
 
 # Après avoir frappé un joueur (ou en avoir reçu un coup),
-# plus aucune commande pendant ce nombre de secondes (les admins sont exemptés)
+# plus aucune commande pendant ce nombre de secondes (ops compris, voir combat-admins-exemptes)
 combat-secondes: 30
+combat-admins-exemptes: false   # true = les ops (permission berger.admin) peuvent quand même taper des commandes
 
 # true = si un joueur se déconnecte pendant un combat, il meurt et lâche son inventaire
 anti-deco-combat: true  # se déconnecter en combat = tout l'inventaire tombe et le joueur meurt (même avec keepInventory)
