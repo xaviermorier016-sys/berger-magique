@@ -190,9 +190,9 @@ resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour 
 # -------------------------------------------------------------------------
 papapalalala j'ai une question a vous poser est ce que je devrai art tiktok
 # -------------------------------------------------------------------------
-creatif-temp-actif: true
-creatif-temp-nom: "&bCréatif temporaire"
-creatif-temp-duree-secondes: 60
+temp-actif: true
+temp-nom: "&bYinouf"
+temp-duree-secondes: 60
 
 # ---------------------------------------------------------------------
 #  TPA, homes et duplicateur de TNT
