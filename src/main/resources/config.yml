@@ -191,7 +191,7 @@ resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour 
 #  (pendant un combat, toutes les commandes sont bloquées, donc /home et /tpa aussi)
 # ---------------------------------------------------------------------
 tpa-expiration-secondes: 60   # durée de validité d'une demande de TPA
-home-max: 3                   # nombre de homes par joueur (les ops sont illimités)
+home-max: 5                   # nombre de homes par joueur (les ops sont illimités)
 tp-delai-secondes: 3          # attente minimale entre deux téléportations (/home, /tpa)
 
 # Duplicateur de TNT : un dropper spécial. Clic droit dessus avec des TNT en main
@@ -199,6 +199,13 @@ tp-delai-secondes: 3          # attente minimale entre deux téléportations (/h
 # Craft (si crafts-actifs: true) : dropper au centre + 8 TNT autour.
 duplicateur-nom: "&cDuplicateur de TNT"
 duplicateur-multiplicateur: 2   # 2 = le stack double à chaque clic
+
+# Duplicateur de TNT en redstone (pistons) : ça ne se règle pas dans ce plugin mais dans Paper.
+# Dans config/paper-global.yml, mets :
+#   unsupported-settings:
+#     allow-piston-duplication: true     # autorise la duplication de TNT, tapis et rails
+# puis redémarre le serveur. Paper classe ce réglage comme « non supporté » : il peut
+# disparaître dans une future version.
 
 # ---------------------------------------------------------------------
 #  Wardens
