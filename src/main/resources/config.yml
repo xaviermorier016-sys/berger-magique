@@ -142,16 +142,6 @@ canon-casse-les-blocs: true
 canon-degats-joueurs: true
 
 # ---------------------------------------------------------------------
-#  /rtp : téléportation aléatoire, uniquement dans la dimension où tu te trouves
-#  (Overworld -> Overworld, Nether -> Nether, End -> End)
-# ---------------------------------------------------------------------
-rtp-rayon-overworld: 5000  # distance maximale depuis le centre de la bordure
-rtp-rayon-nether: 1000
-rtp-rayon-end: 80          # grande île centrale de l'End (le reste est du vide)
-rtp-delai-secondes: 3      # attente entre deux /rtp
-rtp-essais: 40             # nombre d'endroits testés avant d'abandonner
-
-# ---------------------------------------------------------------------
 #  Combat
 # ---------------------------------------------------------------------
 
@@ -207,14 +197,8 @@ creatif-temp-nom: "&bYinouf"
 creatif-temp-duree-secondes: 60
 
 # ---------------------------------------------------------------------
-#  TPA, homes et duplicateur de TNT
-#  Commandes : /tpa <joueur>, /tpahere <joueur>, /tpaccept, /tpdeny,
-#              /sethome [nom], /home [nom], /delhome <nom>, /homes
-#  (pendant un combat, toutes les commandes sont bloquées, donc /home et /tpa aussi)
+#  duplicateur de TNT
 # ---------------------------------------------------------------------
-tpa-expiration-secondes: 60   # durée de validité d'une demande de TPA
-home-max: 5                   # nombre de homes par joueur (5 au maximum, pour tout le monde, ops compris)
-tp-delai-secondes: 3          # attente minimale entre deux téléportations (/home, /tpa)
 
 # Duplicateur de TNT : un dropper spécial. Clic droit dessus avec des TNT en main
 # (sans être accroupi) : le stack de TNT est multiplié, jusqu'à 64.
