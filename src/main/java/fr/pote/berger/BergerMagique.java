@@ -108,14 +108,12 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleRecetteDuplicateur;
     private NamespacedKey cleRecetteMaracas;
 
-    private final Map<UUID, Long> dernierRtp = new HashMap<>();
     private NamespacedKey cleBonusLance;
     private final Set<UUID> jabArme = new HashSet<>();
     private final Map<UUID, BukkitTask> expirationsJab = new HashMap<>();
     private final Map<UUID, BukkitTask> expirationsCreatifTemp = new HashMap<>();
     private final Map<UUID, Long> dernierChant = new HashMap<>();
     private final Map<UUID, Long> dernierMaracas = new HashMap<>();
-    private final Set<UUID> rtpEnCours = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> enCombatJusqua = new HashMap<>();
     private final Map<String, BossBar> barres = new HashMap<>();
 
@@ -142,13 +140,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         donnees = YamlConfiguration.loadConfiguration(fichierDonnees);
 
         getServer().getPluginManager().registerEvents(this, this);
-        getCommand("rtp").setExecutor(this);
         getCommand("cooldown").setExecutor(this);
         getCommand("cooldown").setTabCompleter(this);
-        for (String nom : new String[]{"tpa", "tpahere", "tpaccept", "tpdeny", "sethome", "home", "delhome", "homes"}) {
-            getCommand(nom).setExecutor(this);
-            getCommand(nom).setTabCompleter(this);
-        }
         ajouterRecetteCanon();
         ajouterRecetteMaracas();
         ajouterRecetteDuplicateur();
@@ -188,6 +181,21 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         }
     }
     
+    @Override
+    public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
+        if (cmd.getName().equalsIgnoreCase("cooldown")) return commandeCooldown(sender, args);
+        return false;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
+        if (cmd.getName().equalsIgnoreCase("cooldown") && sender.hasPermission("berger.admin")) {
+            if (args.length == 1) return List.of("nether", "end");
+            if (args.length == 2) return List.of("off", "1d", "2d", "3d", "12h");
+        }
+        return List.of();
+    }
+
     // /cooldown : affiche l'état ; /cooldown <nether|end> <durée|off> : verrouille (admin)
     private boolean commandeCooldown(CommandSender sender, String[] args) {
         if (args.length == 0) {
@@ -411,9 +419,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         Player joueur = e.getPlayer();
         UUID id = joueur.getUniqueId();
         Long fin = enCombatJusqua.remove(id);
-        dernierRtp.remove(id);
-        demandes.remove(id);
-        dernierTp.remove(id);
         retirerBonusLance(joueur);
         BukkitTask tacheCreatif = expirationsCreatifTemp.remove(id);
         if (tacheCreatif != null) tacheCreatif.cancel();
