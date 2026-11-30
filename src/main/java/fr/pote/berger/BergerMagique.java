@@ -71,6 +71,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -107,6 +109,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleRecetteCreatifTemp;
     private NamespacedKey cleRecetteDuplicateur;
     private NamespacedKey cleRecetteMaracas;
+    private NamespacedKey cleCoke;
+    private NamespacedKey cleRecetteCoke;
 
     private NamespacedKey cleBonusLance;
     private final Set<UUID> jabArme = new HashSet<>();
@@ -134,6 +138,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cleRecetteCreatifTemp = new NamespacedKey(this, "creatif_temporaire_recette");
         cleRecetteDuplicateur = new NamespacedKey(this, "duplicateur_tnt_recette");
         cleRecetteMaracas = new NamespacedKey(this, "maracas_recette");
+        cleCoke = new NamespacedKey(this, "coke");
+        cleRecetteCoke = new NamespacedKey(this, "coke_recette");
         cleBonusLance = new NamespacedKey(this, "bonus_lance");
 
         fichierDonnees = new File(getDataFolder(), "donnees.yml");
@@ -146,6 +152,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         ajouterRecetteMaracas();
         ajouterRecetteDuplicateur();
         ajouterRecetteCreatifTemp();
+        ajouterRecetteCoke();
         getServer().getScheduler().runTaskTimer(this, this::majCombat, 20L, 20L);
         for (Player p : getServer().getOnlinePlayers()) {
             majVisibiliteRecettes(p);
@@ -892,6 +899,53 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     };
     private static final long DUREE_CHANT_MS = 4000L;
 
+    // ------------------------------------------------------------------
+    // Coke (objet de farce) : sucre + poudre de glowstone + redstone en ligne.
+    // Clic droit : on la « mange », ce qui donne poison et nausée.
+    // La recette apparaît dans le livre de recettes (coke-visible-livre).
+    // ------------------------------------------------------------------
+
+    private ItemStack creerCoke() {
+        ItemStack objet = new ItemStack(Material.SUGAR);
+        ItemMeta meta = objet.getItemMeta();
+        meta.displayName(texte(getConfig().getString("coke-nom", "&fCoke")).decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(cleCoke, PersistentDataType.BYTE, (byte) 1);
+        objet.setItemMeta(meta);
+        return objet;
+    }
+
+    private boolean estCoke(ItemStack objet) {
+        return objet != null && objet.hasItemMeta()
+                && objet.getItemMeta().getPersistentDataContainer().has(cleCoke, PersistentDataType.BYTE);
+    }
+
+    private void ajouterRecetteCoke() {
+        if (!getConfig().getBoolean("coke-actif", true)) return;
+        ShapedRecipe recette = new ShapedRecipe(cleRecetteCoke, creerCoke());
+        recette.shape("SGR");
+        recette.setIngredient('S', Material.SUGAR);
+        recette.setIngredient('G', Material.GLOWSTONE_DUST);
+        recette.setIngredient('R', Material.REDSTONE);
+        getServer().addRecipe(recette);
+    }
+
+    @EventHandler
+    public void onClicCoke(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        ItemStack objet = e.getItem();
+        if (!estCoke(objet)) return;
+        e.setCancelled(true);
+        if (!getConfig().getBoolean("coke-actif", true)) return;
+        Player joueur = e.getPlayer();
+        objet.setAmount(objet.getAmount() - 1);
+        int poison = Math.max(1, getConfig().getInt("coke-poison-secondes", 20));
+        int nausee = Math.max(1, getConfig().getInt("coke-nausee-secondes", 3600));
+        joueur.addPotionEffect(new PotionEffect(PotionEffectType.POISON, poison * 20, 0));
+        joueur.addPotionEffect(new PotionEffect(PotionEffectType.NAUSEA, nausee * 20, 0));
+        joueur.playSound(joueur.getLocation(), Sound.ENTITY_GENERIC_EAT, 1f, 1f);
+    }
+
     // Texte avec codes couleur « & » (ex : &6 pour l'or, &c pour le rouge)
     private Component texte(String brut) {
         return LegacyComponentSerializer.legacyAmpersand().deserialize(brut);
@@ -923,6 +977,9 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     @EventHandler
     public void onConnexion(PlayerJoinEvent e) {
         majVisibiliteRecettes(e.getPlayer());
+        if (getConfig().getBoolean("coke-actif", true) && getConfig().getBoolean("coke-visible-livre", true)) {
+            e.getPlayer().discoverRecipe(cleRecetteCoke);
+        }
 
         // Envoi du pack de ressources (texture des maracas) si une adresse est donnée dans la config
         String url = getConfig().getString("resourcepack-url", "").trim();
