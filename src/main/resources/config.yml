@@ -197,14 +197,13 @@ creatif-temp-nom: "&bYinouf"
 creatif-temp-duree-secondes: 60
 
 # ---------------------------------------------------------------------
-#  Coke (objet de farce)
-#  Craft en ligne : sucre + poudre de glowstone + redstone. Clic droit : poison + nausée.
+#  Coke
 # ---------------------------------------------------------------------
 coke-actif: true
 coke-nom: "&fCoke"
 coke-poison-secondes: 20
-coke-nausee-secondes: 3600       # 3600 = 1 heure
-coke-visible-livre: true         # true = la recette apparaît dans le livre de recettes
+coke-nausee-secondes: 3600       
+coke-visible-livre: true        
 
 # ---------------------------------------------------------------------
 #  duplicateur de TNT
