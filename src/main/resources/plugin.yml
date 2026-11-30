@@ -2,46 +2,6 @@ name: BergerMagique
 version: 1.0
 main: fr.pote.berger.BergerMagique
 api-version: '1.21'
-commands:
-  tpa:
-    description: Demande à te téléporter chez un joueur
-    usage: /tpa <joueur>
-  tpahere:
-    description: Demande à un joueur de se téléporter chez toi
-    usage: /tpahere <joueur>
-  tpaccept:
-    description: Accepte une demande de téléportation
-    usage: /tpaccept
-    aliases: [tpyes]
-  tpdeny:
-    description: Refuse une demande de téléportation
-    usage: /tpdeny
-    aliases: [tpno]
-  sethome:
-    description: Enregistre un home à ta position
-    usage: /sethome [nom]
-  home:
-    description: Te téléporte à un de tes homes
-    usage: /home [nom]
-  delhome:
-    description: Supprime un de tes homes
-    usage: /delhome <nom>
-  homes:
-    description: Liste tes homes
-    usage: /homes
-  rtp:
-    description: Téléportation aléatoire dans la dimension où tu te trouves
-    usage: /rtp
-  cooldown:
-    description: Affiche l'état du Nether et de l'End, ou les verrouille pour une durée (admin)
-    usage: /cooldown <nether|end> <durée|off>
-permissions:
-  berger.tpa:
-    description: Permet d'utiliser /tpa, /tpahere, /tpaccept et /tpdeny
-    default: true
-  berger.home:
-    description: Permet d'utiliser les homes
-    default: true
   berger.creatiftemp:
     description: Permet d'utiliser l'objet Créatif temporaire
     default: true
@@ -60,9 +20,6 @@ permissions:
   berger.maracas.immunite:
     description: Jamais touché par les maracas des autres
     default: op
-  berger.rtp:
-    description: Permet d'utiliser /rtp
-    default: true
   berger.admin:
     description: Gérer les verrous du Nether et de l'End, ignorer le blocage des commandes en combat
     default: op
