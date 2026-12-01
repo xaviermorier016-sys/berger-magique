@@ -81,6 +81,9 @@ echanges-speciaux:
   - donne: NETHERITE_HOE
     enchante: true
     contre: DIRT
+  - donne: ELYTRA
+    enchant: true
+    contre: DIRT
 
 # Enchantements qu'on n'ajoute jamais aux objets enchantés du berger.
 # (la malédiction de disparition est exclue aussi : sinon l'objet disparaît à la mort)
