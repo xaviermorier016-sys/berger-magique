@@ -1,5 +1,5 @@
 name: OrbitalStrikeCanon
-version: 1939.1945
+version: 3945.0
 main: fr.pote.berger.BergerMagique
 api-version: '1.21'
 commands:
