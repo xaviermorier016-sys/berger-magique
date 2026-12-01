@@ -197,6 +197,20 @@ creatif-temp-nom: "&bYinouf"
 creatif-temp-duree-secondes: 60
 
 # ---------------------------------------------------------------------
+#  Message troll
+#  Toutes les X minutes, un joueur au hasard reçoit un de ces messages dans le chat
+#  (lui seul le voit). Codes couleur avec &.
+# ---------------------------------------------------------------------
+troll-actif: true
+troll-intervalle-minutes: 10
+troll-messages:
+  - "&eHa ha ha, je sais tout mon grand."
+  - "&cViens 1v1 PvP Club ! Mon pseudo : Gérard de Port de Gâteau."
+# Lien cliquable (commence par https://) : le joueur peut cliquer pour l'ouvrir lui-même.
+# Vide = message simple, sans lien.
+troll-lien: ""
+
+# ---------------------------------------------------------------------
 #  Coke
 # ---------------------------------------------------------------------
 coke-actif: true

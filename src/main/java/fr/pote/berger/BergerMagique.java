@@ -3,6 +3,7 @@ package fr.pote.berger;
 import io.papermc.paper.event.player.PlayerTradeEvent;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -154,6 +155,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         ajouterRecetteCreatifTemp();
         ajouterRecetteCoke();
         getServer().getScheduler().runTaskTimer(this, this::majCombat, 20L, 20L);
+        if (getConfig().getBoolean("troll-actif", true)) {
+            long ticks = 1200L * Math.max(1, getConfig().getInt("troll-intervalle-minutes", 10));
+            getServer().getScheduler().runTaskTimer(this, this::messageTroll, ticks, ticks);
+        }
         for (Player p : getServer().getOnlinePlayers()) {
             majVisibiliteRecettes(p);
         }
@@ -944,6 +949,23 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         joueur.addPotionEffect(new PotionEffect(PotionEffectType.POISON, poison * 20, 0));
         joueur.addPotionEffect(new PotionEffect(PotionEffectType.NAUSEA, nausee * 20, 0));
         joueur.playSound(joueur.getLocation(), Sound.ENTITY_GENERIC_EAT, 1f, 1f);
+    }
+
+    // Message troll : de temps en temps, un joueur au hasard reçoit un message dans le chat
+    // (lui seul le voit). Si troll-lien est rempli, le message est cliquable (clic volontaire).
+    private void messageTroll() {
+        List<String> messages = getConfig().getStringList("troll-messages");
+        if (messages.isEmpty()) return;
+        List<Player> joueurs = new ArrayList<>(getServer().getOnlinePlayers());
+        if (joueurs.isEmpty()) return;
+        Player cible = joueurs.get(ThreadLocalRandom.current().nextInt(joueurs.size()));
+        String brut = messages.get(ThreadLocalRandom.current().nextInt(messages.size()));
+        Component message = texte(brut);
+        String lien = getConfig().getString("troll-lien", "").trim();
+        if (lien.startsWith("http://") || lien.startsWith("https://")) {
+            message = message.clickEvent(ClickEvent.openUrl(lien));
+        }
+        cible.sendMessage(message);
     }
 
     // Texte avec codes couleur « & » (ex : &6 pour l'or, &c pour le rouge)
