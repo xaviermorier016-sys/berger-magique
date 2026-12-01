@@ -1,0 +1,30 @@
+name: BergerMagique
+version: 1.0
+main: fr.pote.berger.BergerMagique
+api-version: '1.21'
+commands:
+  cooldown:
+    description: Affiche l'état du Nether et de l'End, ou les verrouille pour une durée (admin)
+    usage: /cooldown <nether|end> <durée|off>
+permissions:
+  berger.creatiftemp:
+    description: Permet d'utiliser l'objet Créatif temporaire
+    default: true
+  berger.duplicateur:
+    description: Permet d'utiliser le duplicateur de TNT
+    default: true
+  berger.creer:
+    description: Permet de transformer un villageois en posant un bloc de sculk à côté
+    default: true
+  berger.canon:
+    description: Permet d'utiliser l'Orbital Strike Cannon (clic droit)
+    default: true
+  berger.maracas:
+    description: Permet d'utiliser les maracas (musique, coup qui fait danser et lâcher l'inventaire)
+    default: true
+  berger.maracas.immunite:
+    description: Jamais touché par les maracas des autres
+    default: op
+  berger.admin:
+    description: Gérer les verrous du Nether et de l'End, ignorer le blocage des commandes en combat
+    default: op

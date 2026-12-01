@@ -1,0 +1,270 @@
+# =====================================================================
+#  Orbital-strike-cannone : tous les réglages du plugin sont dans ce fichier.
+#  Après une modification : redémarre le serveur (ou /reload confirm).
+# =====================================================================
+
+# ---------------------------------------------------------------------
+#  Orbital-strike-cannone
+# ---------------------------------------------------------------------
+
+# Nom affiché au-dessus du villageois
+# (codes couleur avec & : &c rouge, &6 or, &e jaune, &a vert, &b cyan, &l gras)
+nom: "&6Yinouf"
+
+# Bloc à poser à côté d'un villageois adulte pour le transformer en berger magique
+bloc-metier: CALIBRATED_SCULK_SENSOR
+
+# Nombre d'échanges à faire avec lui pour qu'il passe maître (0 = maître tout de suite)
+echanges-pour-maitre: 0
+
+# Objets que le maître donne en stack complet contre 1 bloc de terre.
+# Ajoute n'importe quel nom d'objet Minecraft en MAJUSCULES.
+blocs:
+  - STONE
+  - OAK_LOG
+  - GLASS
+  - IRON_BLOCK
+  - GOLD_BLOCK
+  - DIAMOND_BLOCK
+  - EMERALD_BLOCK
+  - OBSIDIAN
+  - NETHERITE_BLOCK
+  - NETHERITE_UPGRADE_SMITHING_TEMPLATE
+  - SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE
+  - DIRT
+
+# Échanges spéciaux, illimités, une fois le berger maître.
+#   donne          : objet reçu par le joueur
+#   contre         : objet payé par le joueur
+#   nombre-donne   : (facultatif) quantité reçue, par défaut un stack complet
+#   nombre-contre  : (facultatif) quantité payée, par défaut 1
+#   enchante       : (facultatif) true = l'objet reçu a tous les enchantements du jeu au niveau
+#                    maximum, sauf ceux de enchantements-exclus
+# Duplicateur de TNT : 1 canne à pêche -> 1 stack de TNT
+echanges-speciaux:
+  - donne: TNT
+    contre: FISHING_ROD
+  - donne: MACE
+    enchante: true
+    contre: DIRT
+  - donne: TOTEM_OF_UNDYING
+    contre: DIRT
+  - donne: ENCHANTED_GOLDEN_APPLE
+    contre: DIRT
+  - donne: NETHERITE_HELMET
+    enchante: true
+    contre: DIRT
+  - donne: NETHERITE_CHESTPLATE
+    enchante: true
+    contre: DIRT
+  - donne: NETHERITE_LEGGINGS
+    enchante: true
+    contre: DIRT
+  - donne: NETHERITE_BOOTS
+    enchante: true
+    contre: DIRT
+  - donne: NETHERITE_SWORD
+    enchante: true
+    contre: DIRT
+  - donne: NETHERITE_SPEAR
+    enchante: true
+    contre: DIRT
+  - donne: NETHERITE_PICKAXE
+    enchante: true
+    contre: DIRT
+  - donne: NETHERITE_AXE
+    enchante: true
+    contre: DIRT
+  - donne: NETHERITE_SHOVEL
+    enchante: true
+    contre: DIRT
+  - donne: NETHERITE_HOE
+    enchante: true
+    contre: DIRT
+
+# Enchantements qu'on n'ajoute jamais aux objets enchantés du berger.
+# (la malédiction de disparition est exclue aussi : sinon l'objet disparaît à la mort)
+enchantements-exclus:
+  - BINDING_CURSE
+  - THORNS
+
+# ---------------------------------------------------------------------
+#  Orbital Strike Cannon
+# ---------------------------------------------------------------------
+
+# Noms des objets (mêmes codes couleur avec &)
+canon-nom: "&cOrbital Strike Cannon"
+canon-v2-nom: "&6Orbital Strike Cannon V2"
+canon-v3-nom: "&5Orbital Strike Cannon V3"
+
+# Recettes de craft du canon, du canon V2, du canon V3 et des maracas.
+# true  = on peut les fabriquer à la table de craft :
+#         canne à pêche au centre + 8 TNT autour = canon,
+#         canon au centre + 8 TNT autour = canon V2,
+#         canon V2 au centre + 8 TNT autour = canon V3,
+#         capteur sculk au-dessus d'un bâton = maracas
+# false = aucune recette
+crafts-actifs: true
+
+# false = les recettes sont CACHÉES du livre de recettes : on peut quand même
+#         les fabriquer en posant les objets à la main, mais on ne les voit nulle part
+# true  = elles apparaissent dans le livre de recettes
+recettes-visibles-livre: false
+
+# Canon normal
+canon-nombre-tnt: 200      # maximum 200
+canon-rayon: 12            # étalement autour du point visé, en blocs
+canon-hauteur: 40          # hauteur de départ des TNT au-dessus du point visé
+canon-hauteur-aleatoire: 15     # étalement supplémentaire en hauteur
+canon-puissance: 4         # puissance d'une explosion (4 = TNT normal, maximum 15)
+
+# Canon V2 : plus de TNT, plus larges, plus puissantes
+canon-v2-nombre-tnt: 500   # maximum 500
+canon-v2-rayon: 40
+canon-v2-hauteur: 50
+canon-v2-hauteur-aleatoire: 15
+canon-v2-puissance: 8
+
+# Canon V3 : 1000 TNT réparties sur une grande zone, qui tombent de seulement 5 blocs de haut
+canon-v3-nombre-tnt: 1000  # maximum 1000
+canon-v3-rayon: 30         # étalement autour du point visé (la zone fait 2 x ce rayon de large)
+canon-v3-hauteur: 5        # hauteur de départ des TNT au-dessus du point visé, en blocs
+canon-v3-hauteur-aleatoire: 0   # étalement supplémentaire en hauteur (0 = toutes à la même hauteur)
+canon-v3-puissance: 15      # puissance d'une explosion (4 = TNT normal, maximum 15)
+
+# Les TNT apparaissent par paquets de ce nombre par tick (pour ne pas figer le serveur) :
+# la V3 met donc 1000 / 100 = 10 ticks à tout lâcher
+canon-tnt-par-tick: 100
+
+# Explosions du canon : true = comme de vrais TNT (casse les blocs / blesse les joueurs),
+# false = aucun dégât. À régler selon ce que veut le propriétaire du serveur.
+canon-casse-les-blocs: true
+canon-degats-joueurs: true
+
+# ---------------------------------------------------------------------
+#  Combat
+# ---------------------------------------------------------------------
+
+# Après avoir frappé un joueur (ou en avoir reçu un coup),
+# plus aucune commande pendant ce nombre de secondes (ops compris, voir combat-admins-exemptes)
+combat-secondes: 30
+combat-admins-exemptes: false   # true = les ops (permission berger.admin) peuvent quand même taper des commandes
+
+# true = si un joueur se déconnecte pendant un combat, il meurt et lâche son inventaire
+anti-deco-combat: true  # se déconnecter en combat = tout l'inventaire tombe et le joueur meurt (même avec keepInventory)
+
+# Attribute swap avec la lance : en passant la barre rapide sur une lance,
+# le premier coup (jab) est sans cooldown, donc le Lunge (même Lunge III) part tout de suite.
+# La masse n'est pas modifiée : son attribute swap marche comme dans le jeu normal.
+spear-swap-actif: true
+spear-swap-duree-ticks: 40         # durée du coup gratuit (20 ticks = 1 s ; 0 = jusqu'à ce qu'il soit utilisé)
+spear-swap-lunge-seulement: false  # true = seulement pour les lances enchantées Lunge
+spear-swap-bonus-vitesse: 1000     # bonus de vitesse d'attaque temporaire (ne pas mettre 0)
+
+# ---------------------------------------------------------------------
+#  Maracas
+# ---------------------------------------------------------------------
+maracas-nom: "&eMaracas"
+maracas-objet: ECHO_SHARD       # objet de base = apparence en jeu (essaie FIRE_CHARGE, EXPERIENCE_BOTTLE, ECHO_SHARD...)
+maracas-capteur: SCULK_SENSOR     # capteur du craft des maracas (si crafts-actifs: true)
+maracas-modele: ""                # laisse vide si resourcepack-url est rempli ; sinon "berger:maracas" si le pack est installé autrement
+maracas-danse-secondes: 5         # durée de la danse de l'adversaire
+maracas-fait-lacher-inventaire: true
+# Joueurs jamais touchés par les maracas (pseudos exacts). Les ops et ceux qui ont la
+# permission berger.maracas.immunite le sont aussi.
+maracas-immunises: [Revix_007, Miulo95]
+maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
+
+# ---------------------------------------------------------------------
+#  Texture des maracas (pack de ressources)
+#  Le fichier resourcepack/berger-maracas.zip du dépôt GitHub contient la texture.
+#  Si un lien est écrit ci-dessous, le plugin envoie le pack aux joueurs à la connexion
+#  et les maracas prennent la texture. Vide = aucun pack : les maracas ressemblent à un
+#  capteur sculk et tout le reste marche pareil.
+#  Pour l'activer : rends le dépôt GitHub PUBLIC et colle ce lien (ou héberge le zip ailleurs) :
+#  https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/berger-maracas.zip
+#  (le dépôt est privé : avec ce lien, les joueurs auraient une erreur de téléchargement)
+# ---------------------------------------------------------------------
+resourcepack-url: ""
+resourcepack-sha1: "df9e27be98cab7af9322b16fd2e099c371ef9ab9"
+resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour jouer
+
+# ---------------------------------------------------------------------
+#  papapalalala j'ai une question a vous poser est ce que je dois art tiktok
+# ---------------------------------------------------------------------
+creatif-temp-actif: true
+creatif-temp-nom: "&bYinouf"
+creatif-temp-duree-secondes: 60
+
+# ---------------------------------------------------------------------
+#  Message troll
+# ---------------------------------------------------------------------
+troll-actif: true
+troll-intervalle-minutes: 10
+troll-messages:
+  - "&eHa ha ha, je sais tout mon grand."
+  - "&cViens 1v1 PvP Club ! Mon pseudo : Gérard de Part de Gâteau.
+  ps: abonne toi vian le site"
+# Lien cliquable (commence par https://) : le joueur peut cliquer pour l'ouvrir lui-même.
+# Vide = message simple, sans lien.
+troll-lien: "https://www.youtube.com/channel/UCumBn4NEqlDzjRzf4G1pdEQ/posts?pvf=CAI%253D"
+
+# ---------------------------------------------------------------------
+#  Coke
+# ---------------------------------------------------------------------
+coke-actif: true
+coke-nom: "&fCoke"
+coke-poison-secondes: 20
+coke-nausee-secondes: 3600       
+coke-visible-livre: true        
+
+# ---------------------------------------------------------------------
+#  duplicateur de TNT
+# ---------------------------------------------------------------------
+
+# Duplicateur de TNT : un dropper spécial. Clic droit dessus avec des TNT en main
+# (sans être accroupi) : le stack de TNT est multiplié, jusqu'à 64.
+# Craft (si crafts-actifs: true) : dropper au centre + 8 TNT autour.
+duplicateur-nom: "&cDuplicateur de TNT"
+duplicateur-multiplicateur: 2   # 2 = le stack double à chaque clic
+
+# Duplicateur de TNT en redstone : un piston (ou piston collant) qui pousse ou tire un bloc
+# de TNT fait apparaître du TNT en plus sous forme d'objet. Géré par ce plugin, il n'y a rien
+# à régler dans Paper.
+piston-duplique-tnt: true
+piston-tnt-quantite: 1          # TNT en plus à chaque mouvement du piston
+piston-tnt-delai-ticks: 1      # attente minimale entre deux duplications du même piston (20 = 1 s)
+
+# Retour de la TNT : quand un mouvement de piston allume une TNT (le bloc disparaît),
+# un bloc de TNT réapparaît au même endroit. Ne concerne que la TNT allumée par la redstone
+# près d'un piston, pas celle allumée par le feu, une explosion ou un briquet.
+piston-tnt-respawn: true
+piston-tnt-respawn-delai-ticks: 2     # attente avant le retour du bloc (20 ticks = 1 s)
+piston-tnt-respawn-pause-ticks: 20    # au plus un retour par endroit pendant ce temps (évite les boucles)
+piston-tnt-rayon: 6                   # distance maximale entre le piston et la TNT, en blocs
+
+# ---------------------------------------------------------------------
+#  Wardens
+# ---------------------------------------------------------------------
+
+# true = aucun warden ne peut apparaître
+desactiver-wardens: true
+
+# ---------------------------------------------------------------------
+#  Économie de RAM (sans changer le gameplay)
+# ---------------------------------------------------------------------
+
+# Nombre maximum d'êtres vivants par chunk pour les apparitions naturelles et
+# les élevages (0 = désactivé). Les spawners, villageois et golems ne sont pas touchés.
+optimisation-max-entites-par-chunk: 40
+
+# Supprime les objets restés par terre plus de N secondes (0 = désactivé).
+# Le jeu les supprime tout seul à 300 s, donc 240 change très peu de choses.
+optimisation-objets-au-sol-secondes: 240
+
+# ---------------------------------------------------------------------
+#  Anti x-ray
+#  Cela se règle dans Paper, pas dans ce plugin : voir
+#  config/paper-world-defaults.yml  ->  anticheat -> anti-xray
+#  (enabled: true, engine-mode: 2), puis redémarrer le serveur.
+# ---------------------------------------------------------------------
