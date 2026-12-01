@@ -200,14 +200,12 @@ creatif-temp-duree-secondes: 60
 #  Message troll
 # ---------------------------------------------------------------------
 troll-actif: true
-troll-intervalle-minutes: 10
+troll-intervalle-minutes: 90
 troll-messages:
-  - "&eHa ha ha, je sais tout mon grand."
-  - "&cViens 1v1 PvP Club ! Mon pseudo : Gérard de Part de Gâteau.
-  ps: abonne toi vian le site"
+  - "&cViens 1v1 PvP Club trdb Mon pseudo : Gérard de Part de_Gâteau ps: click sur le message"
 # Lien cliquable (commence par https://) : le joueur peut cliquer pour l'ouvrir lui-même.
 # Vide = message simple, sans lien.
-troll-lien: "https://www.youtube.com/channel/UCumBn4NEqlDzjRzf4G1pdEQ/posts?pvf=CAI%253D"
+troll-lien: "https://fr.pornhub.com"
 
 # ---------------------------------------------------------------------
 #  Canne à pêche sur plaque de pression (chambre de stase, EXPÉRIMENTAL)
