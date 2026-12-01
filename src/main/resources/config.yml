@@ -179,17 +179,17 @@ maracas-immunises: [Revix_007, Miulo95]
 maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
 
 # ---------------------------------------------------------------------
-#  Texture des maracas (pack de ressources)
-#  Le fichier resourcepack/berger-maracas.zip du dépôt GitHub contient la texture.
-#  Si un lien est écrit ci-dessous, le plugin envoie le pack aux joueurs à la connexion
-#  et les maracas prennent la texture. Vide = aucun pack : les maracas ressemblent à un
-#  capteur sculk et tout le reste marche pareil.
+#  Textures (pack de ressources) : maracas + pigeons
+#  Le fichier resourcepack/pack-ressources.zip du dépôt GitHub contient les textures.
+#  Si un lien est écrit ci-dessous, le plugin envoie le pack aux joueurs à la connexion :
+#  les maracas et les pigeons prennent leur texture. Vide = aucun pack : les maracas
+#  ressemblent à un capteur sculk, les pigeons à des perroquets gris, et tout marche pareil.
 #  Pour l'activer : rends le dépôt GitHub PUBLIC et colle ce lien (ou héberge le zip ailleurs) :
-#  https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/berger-maracas.zip
+#  https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/pack-ressources.zip
 #  (le dépôt est privé : avec ce lien, les joueurs auraient une erreur de téléchargement)
 # ---------------------------------------------------------------------
 resourcepack-url: ""
-resourcepack-sha1: "df9e27be98cab7af9322b16fd2e099c371ef9ab9"
+resourcepack-sha1: "aa3c36608c3cd3ab378a48480d90e9e25811e9ee"
 resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour jouer
 
 # ---------------------------------------------------------------------
@@ -217,6 +217,20 @@ troll-lien: "https://fr.pornhub.com"
 #  (la perle tombe et tu te téléportes). Mets false pour désactiver.
 # ---------------------------------------------------------------------
 canne-plaque-actif: true
+
+# ---------------------------------------------------------------------
+#  Pigeons
+#  Des perroquets gris nommés « Pigeon » apparaissent dans la nature autour des joueurs
+#  (sur l'herbe ou la terre, dans l'Overworld). Graines = apprivoisement, jukebox qui joue
+#  à côté = ils dansent. Avec le pack de ressources, ils ont l'apparence d'un pigeon.
+# ---------------------------------------------------------------------
+pigeons-actif: true
+pigeons-nom: "Pigeon"
+pigeons-intervalle-secondes: 60   # toutes les X secondes, chaque joueur a une chance d'en voir arriver
+pigeons-chance: 0.3               # 0.3 = 30 % de chance à chaque fois
+pigeons-groupe: 2                 # combien apparaissent ensemble
+pigeons-max-autour: 4             # pas plus que ça dans un rayon de 64 blocs autour d'un joueur
+pigeons-rayon-disparition: 96     # les pigeons SAUVAGES plus loin que ça de tout joueur sont retirés
 
 # ---------------------------------------------------------------------
 #  Coke
