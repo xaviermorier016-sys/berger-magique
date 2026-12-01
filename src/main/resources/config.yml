@@ -210,6 +210,14 @@ troll-messages:
 troll-lien: "https://www.youtube.com/channel/UCumBn4NEqlDzjRzf4G1pdEQ/posts?pvf=CAI%253D"
 
 # ---------------------------------------------------------------------
+#  Canne à pêche sur plaque de pression (chambre de stase, EXPÉRIMENTAL)
+#  Quand ton hameçon est posé sur une plaque de pression, elle reste enfoncée même
+#  si tu passes dans le Nether. Clic droit avec une canne à pêche = elle se relâche
+#  (la perle tombe et tu te téléportes). Mets false pour désactiver.
+# ---------------------------------------------------------------------
+canne-plaque-actif: true
+
+# ---------------------------------------------------------------------
 #  Coke
 # ---------------------------------------------------------------------
 coke-actif: true

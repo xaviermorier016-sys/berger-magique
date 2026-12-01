@@ -111,6 +111,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleRecetteDuplicateur;
     private NamespacedKey cleRecetteMaracas;
     private NamespacedKey cleCoke;
+    private final Map<UUID, Item> presseursPlaque = new HashMap<>();
     private NamespacedKey cleRecetteCoke;
 
     private NamespacedKey cleBonusLance;
@@ -155,6 +156,9 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         ajouterRecetteCreatifTemp();
         ajouterRecetteCoke();
         getServer().getScheduler().runTaskTimer(this, this::majCombat, 20L, 20L);
+        if (getConfig().getBoolean("canne-plaque-actif", true)) {
+            getServer().getScheduler().runTaskTimer(this, this::majCannePlaque, 2L, 2L);
+        }
         if (getConfig().getBoolean("troll-actif", true)) {
             long ticks = 1200L * Math.max(1, getConfig().getInt("troll-intervalle-minutes", 10));
             getServer().getScheduler().runTaskTimer(this, this::messageTroll, ticks, ticks);
@@ -430,6 +434,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     public void onDepart(PlayerQuitEvent e) {
         Player joueur = e.getPlayer();
         UUID id = joueur.getUniqueId();
+        retirerPresseur(id);
         Long fin = enCombatJusqua.remove(id);
         retirerBonusLance(joueur);
         BukkitTask tacheCreatif = expirationsCreatifTemp.remove(id);
@@ -552,6 +557,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
 
     @Override
     public void onDisable() {
+        for (Item presseur : presseursPlaque.values()) presseur.remove();
+        presseursPlaque.clear();
         for (Player joueur : getServer().getOnlinePlayers()) {
             retirerBonusLance(joueur);
         }
@@ -966,6 +973,53 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             message = message.clickEvent(ClickEvent.openUrl(lien));
         }
         cible.sendMessage(message);
+    }
+
+    // ------------------------------------------------------------------
+    // Canne à pêche sur une plaque de pression (pour les chambres de stase)
+    // Quand ton hameçon est posé sur une plaque de pression, un objet invisible la garde
+    // enfoncée, même si tu changes de dimension (le jeu retire normalement l'hameçon).
+    // Clic droit avec une canne à pêche : la plaque se relâche.
+    // ------------------------------------------------------------------
+
+    private boolean surPlaque(Location lieu) {
+        return Tag.PRESSURE_PLATES.isTagged(lieu.getBlock().getType())
+                || Tag.PRESSURE_PLATES.isTagged(lieu.clone().subtract(0, 0.2, 0).getBlock().getType());
+    }
+
+    private void majCannePlaque() {
+        for (Player joueur : getServer().getOnlinePlayers()) {
+            org.bukkit.entity.FishHook hamecon = joueur.getFishHook();
+            if (hamecon == null || !hamecon.isValid()) continue;
+            if (presseursPlaque.containsKey(joueur.getUniqueId())) continue;
+            Location lieu = hamecon.getLocation();
+            if (!surPlaque(lieu)) continue;
+            Location centre = lieu.getBlock().getLocation().add(0.5, 0.1, 0.5);
+            if (!Tag.PRESSURE_PLATES.isTagged(lieu.getBlock().getType())) {
+                centre = lieu.clone().subtract(0, 0.2, 0).getBlock().getLocation().add(0.5, 0.1, 0.5);
+            }
+            Item presseur = centre.getWorld().dropItem(centre, new ItemStack(Material.STICK), objet -> {
+                objet.setVelocity(new org.bukkit.util.Vector(0, 0, 0));
+                objet.setGravity(false);
+                objet.setPickupDelay(32767);   // ne peut jamais être ramassé
+                objet.setUnlimitedLifetime(true);
+                objet.setInvulnerable(true);
+                objet.setVisibleByDefault(false);
+            });
+            presseursPlaque.put(joueur.getUniqueId(), presseur);
+        }
+    }
+
+    private void retirerPresseur(UUID id) {
+        Item presseur = presseursPlaque.remove(id);
+        if (presseur != null) presseur.remove();
+    }
+
+    @EventHandler
+    public void onClicCannePlaque(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        if (e.getItem() == null || e.getItem().getType() != Material.FISHING_ROD) return;
+        retirerPresseur(e.getPlayer().getUniqueId());
     }
 
     // Texte avec codes couleur « & » (ex : &6 pour l'or, &c pour le rouge)
