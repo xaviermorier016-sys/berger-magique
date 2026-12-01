@@ -29,4 +29,19 @@
       <scope>provided</scope>
     </dependency>
   </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- Le pack de ressources est mis DANS le jar : le plugin l'envoie lui-même aux joueurs -->
+      <resource>
+        <directory>resourcepack</directory>
+        <includes>
+          <include>pack-ressources.zip</include>
+        </includes>
+      </resource>
+    </resources>
+  </build>
 </project>

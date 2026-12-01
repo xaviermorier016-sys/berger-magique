@@ -81,7 +81,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.security.MessageDigest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -113,6 +118,9 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleCoke;
     private final Map<UUID, Item> presseursPlaque = new HashMap<>();
     private NamespacedKey clePigeon;
+    private byte[] packOctets;          // pack de ressources intégré au jar
+    private byte[] packSha1;
+    private HttpServer serveurPack;     // petit serveur web qui envoie le pack aux joueurs
     private NamespacedKey cleRecetteCoke;
 
     private NamespacedKey cleBonusLance;
@@ -149,6 +157,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         fichierDonnees = new File(getDataFolder(), "donnees.yml");
         donnees = YamlConfiguration.loadConfiguration(fichierDonnees);
 
+        demarrerServeurPack();
         getServer().getPluginManager().registerEvents(this, this);
         getCommand("cooldown").setExecutor(this);
         getCommand("cooldown").setTabCompleter(this);
@@ -563,6 +572,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
 
     @Override
     public void onDisable() {
+        if (serveurPack != null) {
+            serveurPack.stop(0);
+            serveurPack = null;
+        }
         for (Item presseur : presseursPlaque.values()) presseur.remove();
         presseursPlaque.clear();
         for (Player joueur : getServer().getOnlinePlayers()) {
@@ -1126,12 +1139,95 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             e.getPlayer().discoverRecipe(cleRecetteCoke);
         }
 
-        // Envoi du pack de ressources (texture des maracas) si une adresse est donnée dans la config
+        envoyerPack(e.getPlayer());
+    }
+
+    // ------------------------------------------------------------------
+    // Pack de ressources intégré : le zip est dans le jar du plugin. Au démarrage, le plugin
+    // lance un petit serveur web (port pack-port) qui le distribue. À la connexion, le joueur
+    // reçoit la demande ; si resourcepack-obligatoire est true, refuser = être déconnecté.
+    // ------------------------------------------------------------------
+
+    private void demarrerServeurPack() {
+        if (!getConfig().getBoolean("pack-integre", true)) return;
+        try (InputStream entree = getResource("pack-ressources.zip")) {
+            if (entree == null) {
+                getLogger().warning("pack-ressources.zip introuvable dans le jar : pas de pack intégré.");
+                return;
+            }
+            packOctets = entree.readAllBytes();
+            packSha1 = MessageDigest.getInstance("SHA-1").digest(packOctets);
+        } catch (Exception ex) {
+            getLogger().warning("Lecture du pack impossible : " + ex.getMessage());
+            packOctets = null;
+            return;
+        }
+        int port = getConfig().getInt("pack-port", 25566);
+        try {
+            serveurPack = HttpServer.create(new InetSocketAddress(port), 0);
+            serveurPack.createContext("/pack-ressources.zip", echange -> {
+                try {
+                    echange.getResponseHeaders().set("Content-Type", "application/zip");
+                    echange.sendResponseHeaders(200, packOctets.length);
+                    try (OutputStream sortie = echange.getResponseBody()) {
+                        sortie.write(packOctets);
+                    }
+                } finally {
+                    echange.close();
+                }
+            });
+            serveurPack.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(2));
+            serveurPack.start();
+            getLogger().info("Pack de ressources distribué sur le port " + port + ".");
+        } catch (IOException ex) {
+            getLogger().warning("Impossible d'ouvrir le port " + port + " pour le pack de ressources : "
+                    + ex.getMessage() + ". Change pack-port dans la config ou utilise resourcepack-url.");
+            serveurPack = null;
+        }
+    }
+
+    // Vrai si les joueurs recevront un pack (lien manuel ou pack intégré)
+    private boolean packDisponible() {
+        return !getConfig().getString("resourcepack-url", "").isBlank() || serveurPack != null;
+    }
+
+    private void envoyerPack(Player joueur) {
         String url = getConfig().getString("resourcepack-url", "").trim();
+        byte[] sha1;
         if (!url.isEmpty()) {
-            e.getPlayer().setResourcePack(UUID.nameUUIDFromBytes(url.getBytes(StandardCharsets.UTF_8)), url,
-                    hexVersOctets(getConfig().getString("resourcepack-sha1", "")),
-                    texte("&eTextures du serveur (maracas, pigeons)"), getConfig().getBoolean("resourcepack-obligatoire", false));
+            sha1 = hexVersOctets(getConfig().getString("resourcepack-sha1", ""));
+        } else if (serveurPack != null) {
+            String adresse = getConfig().getString("pack-adresse", "").trim();
+            if (adresse.isEmpty()) {
+                // l'adresse que le joueur a tapée pour rejoindre le serveur
+                InetSocketAddress hote = joueur.getVirtualHost();
+                if (hote == null) {
+                    getLogger().warning("Adresse du serveur inconnue : remplis pack-adresse dans la config.");
+                    return;
+                }
+                adresse = hote.getHostString();
+            }
+            url = "http://" + adresse + ":" + getConfig().getInt("pack-port", 25566) + "/pack-ressources.zip";
+            sha1 = packSha1;
+        } else {
+            return;
+        }
+        joueur.setResourcePack(UUID.nameUUIDFromBytes(url.getBytes(StandardCharsets.UTF_8)), url, sha1,
+                texte(getConfig().getString("pack-message", "&eAccepte le pack pour jouer : maracas et pigeons !")),
+                getConfig().getBoolean("resourcepack-obligatoire", true));
+    }
+
+    // Pack obligatoire : refuser = déconnecté. Si le téléchargement échoue (port fermé...),
+    // le joueur peut quand même jouer, pour ne bloquer personne.
+    @EventHandler
+    public void onStatutPack(org.bukkit.event.player.PlayerResourcePackStatusEvent e) {
+        if (!getConfig().getBoolean("resourcepack-obligatoire", true)) return;
+        switch (e.getStatus()) {
+            case DECLINED -> e.getPlayer().kick(texte("&cIl faut accepter le pack de ressources pour jouer sur ce serveur."));
+            case FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD -> getLogger().warning(
+                    "Le pack n'a pas pu être téléchargé par " + e.getPlayer().getName()
+                    + " (" + e.getStatus() + "). Vérifie que le port pack-port est ouvert.");
+            default -> { }
         }
     }
 
@@ -1158,7 +1254,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         ItemStack maracas = new ItemStack(base);
         ItemMeta meta = maracas.getItemMeta();
         String modele = getConfig().getString("maracas-modele", "");
-        if ((modele == null || modele.isBlank()) && !getConfig().getString("resourcepack-url", "").isBlank()) {
+        if ((modele == null || modele.isBlank()) && packDisponible()) {
             modele = "berger:maracas"; // le plugin envoie lui-même le pack : on utilise la texture
         }
         if (modele != null && !modele.isBlank()) {

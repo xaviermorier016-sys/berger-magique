@@ -170,7 +170,7 @@ spear-swap-bonus-vitesse: 1000     # bonus de vitesse d'attaque temporaire (ne p
 maracas-nom: "&eMaracas"
 maracas-objet: ECHO_SHARD       # objet de base = apparence en jeu (essaie FIRE_CHARGE, EXPERIENCE_BOTTLE, ECHO_SHARD...)
 maracas-capteur: SCULK_SENSOR     # capteur du craft des maracas (si crafts-actifs: true)
-maracas-modele: ""                # laisse vide si resourcepack-url est rempli ; sinon "berger:maracas" si le pack est installé autrement
+maracas-modele: ""                # laisse vide : la texture est mise toute seule quand le pack est envoyé
 maracas-danse-secondes: 5         # durée de la danse de l'adversaire
 maracas-fait-lacher-inventaire: true
 # Joueurs jamais touchés par les maracas (pseudos exacts). Les ops et ceux qui ont la
@@ -179,18 +179,26 @@ maracas-immunises: [Revix_007, Miulo95]
 maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
 
 # ---------------------------------------------------------------------
-#  Textures (pack de ressources) : maracas + pigeons
-#  Le fichier resourcepack/pack-ressources.zip du dépôt GitHub contient les textures.
-#  Si un lien est écrit ci-dessous, le plugin envoie le pack aux joueurs à la connexion :
-#  les maracas et les pigeons prennent leur texture. Vide = aucun pack : les maracas
-#  ressemblent à un capteur sculk, les pigeons à des perroquets gris, et tout marche pareil.
-#  Pour l'activer : rends le dépôt GitHub PUBLIC et colle ce lien (ou héberge le zip ailleurs) :
-#  https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/pack-ressources.zip
-#  (le dépôt est privé : avec ce lien, les joueurs auraient une erreur de téléchargement)
+#  Pack de ressources (textures des maracas et des pigeons)
+#  Le pack est DANS le plugin : rien à télécharger ni à héberger. Au démarrage, le plugin
+#  ouvre un petit serveur web sur le port pack-port et, à la connexion, chaque joueur reçoit
+#  la demande « Accepter le pack ». Si resourcepack-obligatoire est true, refuser = déconnecté.
+#  IMPORTANT : le port pack-port doit être ouvert chez l'hébergeur (comme le port du serveur).
+#  Si l'hébergeur ne permet pas d'ouvrir un 2e port, mets un lien dans resourcepack-url.
 # ---------------------------------------------------------------------
+pack-integre: true
+pack-port: 25566
+# Adresse du serveur pour le lien du pack. Vide = celle que le joueur a tapée pour se connecter
+# (marche dans la plupart des cas). Sinon mets l'IP ou le nom de domaine, sans le port.
+pack-adresse: ""
+pack-message: "&eAccepte le pack pour jouer : maracas et pigeons !"
+resourcepack-obligatoire: true    # true = refuser le pack = déconnecté
+
+# Lien manuel (facultatif) : s'il est rempli, il remplace le pack intégré.
+# Ex. avec le dépôt GitHub rendu public :
+#  https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/pack-ressources.zip
 resourcepack-url: ""
 resourcepack-sha1: "aa3c36608c3cd3ab378a48480d90e9e25811e9ee"
-resourcepack-obligatoire: false   # true = le joueur doit accepter le pack pour jouer
 
 # ---------------------------------------------------------------------
 #  papapalalala j'ai une question a vous poser est ce que je dois art tiktok
