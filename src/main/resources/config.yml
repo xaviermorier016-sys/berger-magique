@@ -227,7 +227,7 @@ canne-plaque-actif: true
 pigeons-actif: true
 pigeons-nom: "Pigeon"
 pigeons-intervalle-secondes: 60   # toutes les X secondes, chaque joueur a une chance d'en voir arriver
-pigeons-chance: 0.3               # 0.3 = 30 % de chance à chaque fois
+pigeons-chance: 0,000073          # 0.03 = 0.00073 % de chance à chaque fois ( le token fortnite quoi )
 pigeons-groupe: 2                 # combien apparaissent ensemble
 pigeons-max-autour: 4             # pas plus que ça dans un rayon de 64 blocs autour d'un joueur
 pigeons-rayon-disparition: 96     # les pigeons SAUVAGES plus loin que ça de tout joueur sont retirés
