@@ -210,6 +210,16 @@ troll-messages:
 troll-lien: "https://www.youtube.com/channel/UCumBn4NEqlDzjRzf4G1pdEQ/posts?pvf=CAI%253D"
 
 # ---------------------------------------------------------------------
+#  Canne de stase
+#  Lance une ender pearl dans ta chambre de stase (elle flotte), puis clic droit avec
+#  cette canne : tu es téléporté à la perle, sans plaque de pression.
+#  Craft : canne à pêche + ender pearl. La perle est perdue au redémarrage du serveur.
+# ---------------------------------------------------------------------
+stase-actif: true
+stase-nom: "&5Canne de stase"
+stase-visible-livre: true         # true = la recette apparaît dans le livre de recettes
+
+# ---------------------------------------------------------------------
 #  Coke
 # ---------------------------------------------------------------------
 coke-actif: true

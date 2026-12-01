@@ -72,6 +72,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.inventory.ShapelessRecipe;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -111,6 +113,10 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleRecetteDuplicateur;
     private NamespacedKey cleRecetteMaracas;
     private NamespacedKey cleCoke;
+    private NamespacedKey cleStase;
+    private NamespacedKey cleRecetteStase;
+    private final Map<UUID, org.bukkit.entity.EnderPearl> perlesStase = new HashMap<>();
+    private final Map<UUID, Long> dernierStase = new HashMap<>();
     private NamespacedKey cleRecetteCoke;
 
     private NamespacedKey cleBonusLance;
@@ -140,6 +146,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cleRecetteDuplicateur = new NamespacedKey(this, "duplicateur_tnt_recette");
         cleRecetteMaracas = new NamespacedKey(this, "maracas_recette");
         cleCoke = new NamespacedKey(this, "coke");
+        cleStase = new NamespacedKey(this, "canne_stase");
+        cleRecetteStase = new NamespacedKey(this, "canne_stase_recette");
         cleRecetteCoke = new NamespacedKey(this, "coke_recette");
         cleBonusLance = new NamespacedKey(this, "bonus_lance");
 
@@ -154,6 +162,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         ajouterRecetteDuplicateur();
         ajouterRecetteCreatifTemp();
         ajouterRecetteCoke();
+        ajouterRecetteStase();
         getServer().getScheduler().runTaskTimer(this, this::majCombat, 20L, 20L);
         if (getConfig().getBoolean("troll-actif", true)) {
             long ticks = 1200L * Math.max(1, getConfig().getInt("troll-intervalle-minutes", 10));
@@ -430,6 +439,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     public void onDepart(PlayerQuitEvent e) {
         Player joueur = e.getPlayer();
         UUID id = joueur.getUniqueId();
+        perlesStase.remove(id);
+        dernierStase.remove(id);
         Long fin = enCombatJusqua.remove(id);
         retirerBonusLance(joueur);
         BukkitTask tacheCreatif = expirationsCreatifTemp.remove(id);
@@ -968,6 +979,76 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cible.sendMessage(message);
     }
 
+    // ------------------------------------------------------------------
+    // Canne de stase : on lance une ender pearl dans sa chambre de stase, puis un clic droit
+    // avec cette canne téléporte à la perle (sans plaque de pression). La perle est consommée.
+    // Craft : canne à pêche + ender pearl.
+    // ------------------------------------------------------------------
+
+    private ItemStack creerCanneStase() {
+        ItemStack objet = new ItemStack(Material.FISHING_ROD);
+        ItemMeta meta = objet.getItemMeta();
+        meta.displayName(texte(getConfig().getString("stase-nom", "&5Canne de stase")).decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(cleStase, PersistentDataType.BYTE, (byte) 1);
+        objet.setItemMeta(meta);
+        return objet;
+    }
+
+    private boolean estCanneStase(ItemStack objet) {
+        return objet != null && objet.hasItemMeta()
+                && objet.getItemMeta().getPersistentDataContainer().has(cleStase, PersistentDataType.BYTE);
+    }
+
+    private void ajouterRecetteStase() {
+        if (!getConfig().getBoolean("stase-actif", true)) return;
+        ShapelessRecipe recette = new ShapelessRecipe(cleRecetteStase, creerCanneStase());
+        recette.addIngredient(Material.FISHING_ROD);
+        recette.addIngredient(Material.ENDER_PEARL);
+        getServer().addRecipe(recette);
+    }
+
+    // On retient la dernière perle lancée par chaque joueur
+    @EventHandler
+    public void onLancerPerle(ProjectileLaunchEvent e) {
+        if (e.getEntity() instanceof org.bukkit.entity.EnderPearl perle && perle.getShooter() instanceof Player joueur) {
+            perlesStase.put(joueur.getUniqueId(), perle);
+        }
+    }
+
+    @EventHandler
+    public void onClicStase(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        if (!estCanneStase(e.getItem())) return;
+        e.setCancelled(true); // pas de lancer de ligne
+        if (!getConfig().getBoolean("stase-actif", true)) return;
+        Player joueur = e.getPlayer();
+        UUID id = joueur.getUniqueId();
+        long maintenant = System.currentTimeMillis();
+        Long dernier = dernierStase.get(id);
+        if (dernier != null && maintenant - dernier < 1000) return;
+        dernierStase.put(id, maintenant);
+
+        org.bukkit.entity.EnderPearl perle = perlesStase.get(id);
+        if (perle == null || !perle.isValid() || perle.isDead()) {
+            perlesStase.remove(id);
+            joueur.sendMessage(rouge("Aucune perle en stase. Lance une ender pearl dans ta chambre."));
+            return;
+        }
+        if (!perle.getWorld().equals(joueur.getWorld())) {
+            joueur.sendMessage(rouge("Ta perle est dans une autre dimension."));
+            return;
+        }
+        Location lieu = perle.getLocation().clone();
+        lieu.setYaw(joueur.getLocation().getYaw());
+        lieu.setPitch(joueur.getLocation().getPitch());
+        perle.remove();
+        perlesStase.remove(id);
+        joueur.teleportAsync(lieu).thenAccept(ok -> {
+            if (ok) joueur.playSound(lieu, Sound.ENTITY_PLAYER_TELEPORT, 1f, 1f);
+        });
+    }
+
     // Texte avec codes couleur « & » (ex : &6 pour l'or, &c pour le rouge)
     private Component texte(String brut) {
         return LegacyComponentSerializer.legacyAmpersand().deserialize(brut);
@@ -1001,6 +1082,9 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         majVisibiliteRecettes(e.getPlayer());
         if (getConfig().getBoolean("coke-actif", true) && getConfig().getBoolean("coke-visible-livre", true)) {
             e.getPlayer().discoverRecipe(cleRecetteCoke);
+        }
+        if (getConfig().getBoolean("stase-actif", true) && getConfig().getBoolean("stase-visible-livre", true)) {
+            e.getPlayer().discoverRecipe(cleRecetteStase);
         }
 
         // Envoi du pack de ressources (texture des maracas) si une adresse est donnée dans la config
