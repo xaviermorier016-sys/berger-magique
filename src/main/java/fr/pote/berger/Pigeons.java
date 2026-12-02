@@ -11,13 +11,16 @@ import org.bukkit.Particle;
 import org.bukkit.SoundCategory;
 import org.bukkit.Tag;
 import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.block.Jukebox;
 import org.bukkit.entity.Chicken;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Parrot;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -50,35 +53,62 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Pigeons : un mob à part, avec son propre modèle 3D (pack de ressources).
- * Le « corps » est une poule invisible et silencieuse (pour la marche, les dégâts, l'attirance
- * par les graines) ; le modèle du pigeon est un objet affiché qui la chevauche.
- * - S'apprivoise avec des graines (et danse quand il est apprivoisé)
+ * Le « corps » est une poule invisible et silencieuse (marche, dégâts, attirance par les graines) ;
+ * le pigeon visible est fait de deux objets affichés qui la chevauchent : le corps et la tête.
+ * - Une graine = apprivoisé, et il danse ; apprivoisé, il suit son maître
  * - Danse quand un jukebox joue à côté
- * - Se perche sur les barrières
- * - Roucoule, et reste calme
+ * - Se perche sur les barrières (posé sur le haut du poteau)
+ * - Marche en avançant la tête comme un vrai pigeon, roucoule, chante de temps en temps
+ * - Emotes au hasard : se lever sur ses pattes, s'allonger, le griddy
  */
 public class Pigeons implements Listener {
 
     private static final Set<Material> GRAINES = Set.of(Material.WHEAT_SEEDS, Material.MELON_SEEDS,
             Material.PUMPKIN_SEEDS, Material.BEETROOT_SEEDS, Material.TORCHFLOWER_SEEDS, Material.PITCHER_POD);
-    private static final NamespacedKey MODELE_OBJET = new NamespacedKey("berger", "pigeon");
+    private static final NamespacedKey MODELE_CORPS = new NamespacedKey("berger", "pigeon_corps");
+    private static final NamespacedKey MODELE_TETE = new NamespacedKey("berger", "pigeon_tete");
+    private static final byte PARTIE_CORPS = 2;
+    private static final byte PARTIE_TETE = 3;
+
+    // Boîtes du modèle (en 16es de bloc), pour poser le pigeon pile sur le sol quelle que soit sa pose
+    private static final float[][] BOITES = {
+            {6.5f, 0, 7, 9.5f, 2.5f, 9}, {5.5f, 2.5f, 5, 10.5f, 7, 12}, {6, 5, 4, 10, 9, 7},
+            {6.5f, 8.5f, 2.5f, 9.5f, 11.5f, 5.5f}, {7.5f, 9.2f, 1, 8.5f, 10.3f, 2.5f},
+            {5, 3.5f, 5.5f, 11, 6.8f, 12.5f}, {6.5f, 3.8f, 11.5f, 9.5f, 4.8f, 15.5f}};
+    private static final List<Vector3f> COINS = new ArrayList<>();
+    static {
+        for (float[] b : BOITES) {
+            for (int i = 0; i < 8; i++) {
+                float x = (i & 1) == 0 ? b[0] : b[3], y = (i & 2) == 0 ? b[1] : b[4], z = (i & 4) == 0 ? b[2] : b[5];
+                // l'objet affiché est tourné d'un demi-tour : le bec (nord du modèle) regarde devant
+                COINS.add(new Vector3f(-(x / 16f - 0.5f), y / 16f - 0.5f, -(z / 16f - 0.5f)));
+            }
+        }
+    }
+
+    /** Une pose du pigeon : tangage (+ = bec en l'air), lacet, roulis en degrés ; décalages en blocs. */
+    private record Pose(float tangage, float lacet, float roulis, float dy, float teteAvant, float teteHaut) {}
+    private record Image(Pose pose, int ticks, int fondu) {}
+    private record Vol(Location depart, Location arrivee, int duree, int[] avance) {}
+    private record Emote(List<Image> images, int[] index, long[] finImage) {}
+
+    private static final Pose REPOS = new Pose(0, 0, 0, 0, 0, 0);
 
     private final JavaPlugin plugin;
     private final NamespacedKey clePigeon;
     private final NamespacedKey cleModele;
     private final NamespacedKey cleProprio;
 
-    // pigeons chargés (corps) et leur modèle affiché
     private final Map<UUID, Chicken> corps = new HashMap<>();
-    private final Map<UUID, ItemDisplay> modeles = new HashMap<>();
+    private final Map<UUID, ItemDisplay> partiesCorps = new HashMap<>();
+    private final Map<UUID, ItemDisplay> partiesTete = new HashMap<>();
     private final Map<UUID, Long> danseJusqua = new HashMap<>();
     private final Map<UUID, Long> percheJusqua = new HashMap<>();
     private final Map<UUID, Vol> vols = new HashMap<>();
+    private final Map<UUID, Emote> emotes = new HashMap<>();
     private final Map<UUID, Location> dernierePosition = new HashMap<>();
-    private final Map<UUID, Integer> etatAnimation = new HashMap<>();
+    private final Map<UUID, Pose> poseActuelle = new HashMap<>();
     private long tick = 0;
-
-    private record Vol(Location depart, Location arrivee, int duree, int[] avance) {}
 
     public Pigeons(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -116,6 +146,11 @@ public class Pigeons implements Listener {
         return e instanceof ItemDisplay && e.getPersistentDataContainer().has(cleModele, PersistentDataType.BYTE);
     }
 
+    private byte partie(Entity e) {
+        Byte b = e.getPersistentDataContainer().get(cleModele, PersistentDataType.BYTE);
+        return b == null ? 0 : b;
+    }
+
     private boolean estApprivoise(Chicken c) {
         return c.getPersistentDataContainer().has(cleProprio, PersistentDataType.STRING);
     }
@@ -130,16 +165,12 @@ public class Pigeons implements Listener {
         }
     }
 
-    private void son(Location lieu, String nom, float volume) {
+    private void son(Chicken poule, String nom, float volume) {
         float hauteur = 0.9f + ThreadLocalRandom.current().nextFloat() * 0.2f;
-        lieu.getWorld().playSound(lieu, "berger:pigeon." + nom, SoundCategory.NEUTRAL, volume, hauteur);
+        poule.getWorld().playSound(poule, "berger:pigeon." + nom, SoundCategory.NEUTRAL, volume, hauteur);
     }
 
-    private void teleporter(Chicken c, Location lieu) {
-        c.teleport(lieu);   // depuis 1.21.10, les passagers (le modèle) suivent par défaut
-    }
-
-    // ------------------------------------------------------------------ création
+    // ------------------------------------------------------------------ création du pigeon et de son modèle
 
     public Chicken creerPigeon(Location lieu) {
         Chicken poule = lieu.getWorld().spawn(lieu, Chicken.class, c -> {
@@ -151,77 +182,196 @@ public class Pigeons implements Listener {
             c.setCustomNameVisible(false);
             c.getPersistentDataContainer().set(clePigeon, PersistentDataType.BYTE, (byte) 1);
         });
-        ajouterModele(poule);
         corps.put(poule.getUniqueId(), poule);
+        refaireModele(poule);
         return poule;
     }
 
-    private Transformation pose(float decalageY, float lacet, float roulis) {
-        float taille = (float) cfgDouble("pigeons-modele-taille", 1.0);
-        float hauteur = (float) cfgDouble("pigeons-modele-hauteur", -0.2);
-        Quaternionf rotation = new Quaternionf()
-                .rotateY((float) Math.toRadians(lacet + cfgDouble("pigeons-modele-rotation", 0)))
-                .rotateZ((float) Math.toRadians(roulis));
-        return new Transformation(new Vector3f(0, hauteur + decalageY, 0.1f), rotation,
-                new Vector3f(taille, taille, taille), new Quaternionf());
-    }
-
-    private void ajouterModele(Chicken poule) {
+    private ItemDisplay creerPartie(Chicken poule, NamespacedKey modele, byte partie) {
         ItemStack objet = new ItemStack(Material.FEATHER);
         ItemMeta meta = objet.getItemMeta();
-        meta.setItemModel(MODELE_OBJET);
+        meta.setItemModel(modele);
         objet.setItemMeta(meta);
-        ItemDisplay modele = poule.getWorld().spawn(poule.getLocation(), ItemDisplay.class, d -> {
-            d.setItemStack(objet);
-            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-            d.setTransformation(pose(0, 0, 0));
-            d.setTeleportDuration(2);
-            d.setInterpolationDuration(4);
-            d.setShadowRadius(0.25f);
-            d.setShadowStrength(0.6f);
-            d.setRotation(poule.getBodyYaw(), 0);
-            d.getPersistentDataContainer().set(cleModele, PersistentDataType.BYTE, (byte) 1);
+        ItemDisplay d = poule.getWorld().spawn(poule.getLocation(), ItemDisplay.class, x -> {
+            x.setItemStack(objet);
+            x.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            x.setTransformation(transformation(REPOS, partie == PARTIE_TETE));
+            x.setTeleportDuration(2);
+            x.setRotation(poule.getBodyYaw(), 0);
+            if (partie == PARTIE_CORPS) {
+                x.setShadowRadius(0.25f);
+                x.setShadowStrength(0.6f);
+            }
+            x.getPersistentDataContainer().set(cleModele, PersistentDataType.BYTE, partie);
         });
-        poule.addPassenger(modele);
-        modeles.put(poule.getUniqueId(), modele);
+        poule.addPassenger(d);
+        return d;
     }
 
-    private ItemDisplay trouverModele(Chicken poule) {
-        for (Entity passager : poule.getPassengers()) {
-            if (estModele(passager)) return (ItemDisplay) passager;
-        }
-        return null;
+    // (Re)crée les deux morceaux du modèle (remplace aussi l'ancien modèle d'un seul bloc)
+    private void refaireModele(Chicken poule) {
+        for (Entity passager : poule.getPassengers()) if (estModele(passager)) passager.remove();
+        UUID id = poule.getUniqueId();
+        partiesCorps.put(id, creerPartie(poule, MODELE_CORPS, PARTIE_CORPS));
+        partiesTete.put(id, creerPartie(poule, MODELE_TETE, PARTIE_TETE));
+        poseActuelle.remove(id);
+    }
+
+    private boolean modeleComplet(Chicken poule) {
+        ItemDisplay c = partiesCorps.get(poule.getUniqueId()), t = partiesTete.get(poule.getUniqueId());
+        return c != null && c.isValid() && t != null && t.isValid();
     }
 
     private void prendreEnCharge(Entity entite) {
         if (estPigeon(entite)) {
             Chicken poule = (Chicken) entite;
-            corps.put(poule.getUniqueId(), poule);
-            ItemDisplay modele = trouverModele(poule);
-            if (modele != null) modeles.put(poule.getUniqueId(), modele);
-            if (!poule.hasAI() && !percheJusqua.containsKey(poule.getUniqueId())) poule.setAI(true);
+            UUID id = poule.getUniqueId();
+            corps.put(id, poule);
+            for (Entity passager : poule.getPassengers()) {
+                if (!estModele(passager)) continue;
+                if (partie(passager) == PARTIE_CORPS) partiesCorps.put(id, (ItemDisplay) passager);
+                else if (partie(passager) == PARTIE_TETE) partiesTete.put(id, (ItemDisplay) passager);
+            }
+            if (!modeleComplet(poule)) refaireModele(poule);
+            if (!poule.hasAI()) liberer(poule);   // perché/emote interrompu par un déchargement
         } else if (entite instanceof Parrot p && p.getPersistentDataContainer().has(clePigeon, PersistentDataType.BYTE)) {
             p.remove(); // anciens pigeons-perroquets : remplacés par le nouveau mob
         }
     }
 
     private void retirer(Chicken poule) {
+        for (Entity passager : poule.getPassengers()) if (estModele(passager) || passager instanceof TextDisplay) passager.remove();
         UUID id = poule.getUniqueId();
-        ItemDisplay modele = modeles.remove(id);
-        if (modele != null) modele.remove();
-        for (Entity passager : poule.getPassengers()) if (estModele(passager)) passager.remove();
         poule.remove();
         oublier(id);
     }
 
     private void oublier(UUID id) {
         corps.remove(id);
-        modeles.remove(id);
+        partiesCorps.remove(id);
+        partiesTete.remove(id);
         danseJusqua.remove(id);
         percheJusqua.remove(id);
         vols.remove(id);
+        emotes.remove(id);
         dernierePosition.remove(id);
-        etatAnimation.remove(id);
+        poseActuelle.remove(id);
+    }
+
+    // Rend l'IA au pigeon ; s'il était posé sur un poteau, on le remet au-dessus de la barrière
+    private void liberer(Chicken poule) {
+        Block dessous = poule.getLocation().subtract(0, 0.5, 0).getBlock();
+        if (Tag.FENCES.isTagged(dessous.getType()) || Tag.WALLS.isTagged(dessous.getType())) {
+            Location l = poule.getLocation();
+            l.setY(dessous.getY() + 1.5);
+            poule.teleport(l);
+        }
+        poule.setAI(true);
+    }
+
+    // ------------------------------------------------------------------ poses et animation
+
+    private Transformation transformation(Pose p, boolean tete) {
+        float taille = (float) cfgDouble("pigeons-modele-taille", 1.0);
+        float hauteur = (float) cfgDouble("pigeons-modele-hauteur", -0.2);
+        Quaternionf q = new Quaternionf()
+                .rotateY((float) Math.toRadians(p.lacet()))
+                .rotateX((float) Math.toRadians(-p.tangage()))
+                .rotateZ((float) Math.toRadians(p.roulis()))
+                .rotateY((float) Math.toRadians(cfgDouble("pigeons-modele-rotation", 0)));
+        float minY = Float.MAX_VALUE;
+        for (Vector3f coin : COINS) minY = Math.min(minY, q.transform(new Vector3f(coin).mul(taille)).y);
+        Vector3f translation = new Vector3f(0, (hauteur - 0.5f) - minY + p.dy(), 0.1f);
+        if (tete) translation.add(q.transform(new Vector3f(0, p.teteHaut(), p.teteAvant()).mul(taille)));
+        return new Transformation(translation, q, new Vector3f(taille, taille, taille), new Quaternionf());
+    }
+
+    private void appliquerPose(Chicken poule, Pose pose, int fondu) {
+        UUID id = poule.getUniqueId();
+        if (pose.equals(poseActuelle.get(id))) return;
+        poseActuelle.put(id, pose);
+        ItemDisplay c = partiesCorps.get(id), t = partiesTete.get(id);
+        if (c != null && c.isValid()) {
+            c.setInterpolationDelay(0);
+            c.setInterpolationDuration(fondu);
+            c.setTransformation(transformation(pose, false));
+        }
+        if (t != null && t.isValid()) {
+            t.setInterpolationDelay(0);
+            t.setInterpolationDuration(fondu);
+            t.setTransformation(transformation(pose, true));
+        }
+    }
+
+    private List<Image> emoteDebout() {
+        List<Image> l = new ArrayList<>();
+        l.add(new Image(new Pose(70, 0, 0, 0, 0, 0), 8, 8));                 // il se lève sur ses pattes
+        for (int i = 0; i < 2; i++) {
+            l.add(new Image(new Pose(70, 18, 0, 0, 0, 0), 14, 6));
+            l.add(new Image(new Pose(70, -18, 0, 0, 0, 0), 14, 6));
+        }
+        l.add(new Image(new Pose(70, 0, 0, 0, 0, 0), 8, 6));
+        l.add(new Image(REPOS, 8, 8));
+        return l;
+    }
+
+    private List<Image> emoteAllonge() {
+        List<Image> l = new ArrayList<>();
+        l.add(new Image(new Pose(0, 0, 90, 0, 0, 0), 12, 12));                // il s'allonge sur le côté
+        l.add(new Image(new Pose(0, 0, 90, 0, 0, 0), 60, 1));
+        l.add(new Image(REPOS, 10, 10));
+        return l;
+    }
+
+    private List<Image> emoteGriddy() {
+        List<Image> l = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            l.add(new Image(new Pose(8, 22, 0, 0.1f, 0.04f, 0), 3, 3));
+            l.add(new Image(new Pose(-4, 0, 0, 0, -0.01f, 0), 3, 3));
+            l.add(new Image(new Pose(8, -22, 0, 0.1f, 0.04f, 0), 3, 3));
+            l.add(new Image(new Pose(-4, 0, 0, 0, -0.01f, 0), 3, 3));
+        }
+        l.add(new Image(REPOS, 5, 5));
+        return l;
+    }
+
+    private List<Image> emoteChant() {
+        List<Image> l = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            l.add(new Image(new Pose(12, 0, 0, 0, 0.02f, 0.03f), 4, 3));
+            l.add(new Image(new Pose(6, 0, 0, 0, 0, 0), 4, 3));
+        }
+        l.add(new Image(REPOS, 4, 4));
+        return l;
+    }
+
+    private void lancerEmote(Chicken poule, List<Image> images) {
+        poule.getPathfinder().stopPathfinding();
+        poule.setAI(false);   // il ne glisse pas pendant l'emote
+        emotes.put(poule.getUniqueId(), new Emote(images, new int[]{-1}, new long[]{0}));
+    }
+
+    private void finirEmote(Chicken poule) {
+        if (emotes.remove(poule.getUniqueId()) != null && !percheJusqua.containsKey(poule.getUniqueId())) {
+            poule.setAI(true);
+        }
+    }
+
+    private void chanter(Chicken poule) {
+        lancerEmote(poule, emoteChant());
+        poule.getWorld().playSound(poule, "berger:pigeon.chant", SoundCategory.NEUTRAL, 1f, 1f);
+        List<String> paroles = plugin.getConfig().getStringList("pigeons-paroles");
+        if (paroles.isEmpty()) return;
+        String ligne = paroles.get(ThreadLocalRandom.current().nextInt(paroles.size()));
+        TextDisplay bulle = poule.getWorld().spawn(poule.getLocation(), TextDisplay.class, b -> {
+            b.text(texte(ligne));
+            b.setBillboard(Display.Billboard.CENTER);
+            b.setPersistent(false);
+            b.setTransformation(new Transformation(new Vector3f(0, 0.55f, 0), new Quaternionf(),
+                    new Vector3f(0.6f, 0.6f, 0.6f), new Quaternionf()));
+        });
+        poule.addPassenger(bulle);
+        plugin.getServer().getScheduler().runTaskLater(plugin, bulle::remove, 70L);
     }
 
     // ------------------------------------------------------------------ chargement / déchargement
@@ -233,8 +383,7 @@ public class Pigeons implements Listener {
             for (Entity entite : liste) {
                 if (!entite.isValid()) continue;
                 prendreEnCharge(entite);
-                // modèle orphelin (sans pigeon dessous) : on le supprime
-                if (estModele(entite) && entite.getVehicle() == null) entite.remove();
+                if (estModele(entite) && entite.getVehicle() == null) entite.remove();   // modèle orphelin
             }
         });
     }
@@ -242,16 +391,11 @@ public class Pigeons implements Listener {
     @EventHandler
     public void onDechargement(EntitiesUnloadEvent e) {
         for (Entity entite : e.getEntities()) {
-            if (estPigeon(entite)) {
-                UUID id = entite.getUniqueId();
-                // un pigeon perché ou en vol doit retrouver son IA au rechargement
-                if (percheJusqua.containsKey(id) || vols.containsKey(id)) ((Chicken) entite).setAI(true);
-                oublier(id);
-            }
+            if (estPigeon(entite)) oublier(entite.getUniqueId());
         }
     }
 
-    // /summon chicken ~ ~ ~ {Tags:["pigeon"]} : transforme la poule en pigeon (pour les ops)
+    // Pour un op : /summon chicken ~ ~ ~ {Tags:["pigeon"]} -> la poule devient un pigeon
     @EventHandler
     public void onApparitionCommande(CreatureSpawnEvent e) {
         if (!(e.getEntity() instanceof Chicken poule) || estPigeon(poule)) return;
@@ -280,46 +424,55 @@ public class Pigeons implements Listener {
             Vol vol = vols.get(id);
             if (vol != null) avancerVol(poule, vol);
 
-            ItemDisplay modele = modeles.get(id);
-            if (modele == null || !modele.isValid()) continue;
             float lacet = poule.getBodyYaw();
-            if (Math.abs(modele.getYaw() - lacet) > 0.5f) modele.setRotation(lacet, 0);
-            animer(poule, modele);
+            for (ItemDisplay d : new ItemDisplay[]{partiesCorps.get(id), partiesTete.get(id)}) {
+                if (d != null && d.isValid() && Math.abs(d.getYaw() - lacet) > 0.5f) d.setRotation(lacet, 0);
+            }
+            animer(poule);
         }
     }
 
-    // 0 = repos, 1/2 = dandinement, 10+ = danse
-    private void animer(Chicken poule, ItemDisplay modele) {
+    private void animer(Chicken poule) {
         UUID id = poule.getUniqueId();
-        int etat;
+        Location maintenant = poule.getLocation();
+        Location avant = dernierePosition.put(id, maintenant);
+
+        Emote emote = emotes.get(id);
+        if (emote != null) {
+            if (tick >= emote.finImage()[0]) {
+                int i = ++emote.index()[0];
+                if (i >= emote.images().size()) {
+                    finirEmote(poule);
+                } else {
+                    Image image = emote.images().get(i);
+                    emote.finImage()[0] = tick + image.ticks();
+                    appliquerPose(poule, image.pose(), image.fondu());
+                }
+            }
+            return;
+        }
         Long finDanse = danseJusqua.get(id);
         if (finDanse != null && tick < finDanse) {
-            etat = 10 + (int) ((tick / 5) % 4);
-        } else {
-            if (finDanse != null) danseJusqua.remove(id);
-            Location avant = dernierePosition.get(id);
-            Location maintenant = poule.getLocation();
-            dernierePosition.put(id, maintenant);
-            boolean marche = avant != null && avant.getWorld() == maintenant.getWorld()
-                    && vols.get(id) == null
-                    && Math.hypot(maintenant.getX() - avant.getX(), maintenant.getZ() - avant.getZ()) > 0.02;
-            etat = marche ? 1 + (int) ((tick / 4) % 2) : 0;
+            int k = (int) ((tick / 5) % 4);
+            Pose p = switch (k) {
+                case 0 -> new Pose(0, 25, 10, 0.12f, 0.03f, 0);
+                case 2 -> new Pose(0, -25, -10, 0.12f, 0.03f, 0);
+                default -> REPOS;
+            };
+            appliquerPose(poule, p, 5);
+            return;
         }
-        Integer precedent = etatAnimation.get(id);
-        if (precedent != null && precedent == etat) return;
-        etatAnimation.put(id, etat);
-        Transformation t = switch (etat) {
-            case 1 -> pose(0, 0, 7);
-            case 2 -> pose(0, 0, -7);
-            case 10 -> pose(0.12f, 25, 10);
-            case 11 -> pose(0, 0, 0);
-            case 12 -> pose(0.12f, -25, -10);
-            case 13 -> pose(0, 0, 0);
-            default -> pose(0, 0, 0);
-        };
-        modele.setInterpolationDelay(0);
-        modele.setInterpolationDuration(etat >= 10 ? 5 : 4);
-        modele.setTransformation(t);
+        if (finDanse != null) danseJusqua.remove(id);
+
+        boolean marche = avant != null && avant.getWorld() == maintenant.getWorld() && !vols.containsKey(id)
+                && Math.hypot(maintenant.getX() - avant.getX(), maintenant.getZ() - avant.getZ()) > 0.015;
+        if (marche) {
+            // comme un vrai pigeon : la tête avance, puis le corps la rattrape
+            boolean tetedevant = (tick / 4) % 2 == 0;
+            appliquerPose(poule, new Pose(0, 0, 0, 0, tetedevant ? 0.06f : -0.01f, 0), 2);
+        } else {
+            appliquerPose(poule, REPOS, 4);
+        }
     }
 
     private void chaqueSeconde() {
@@ -328,41 +481,30 @@ public class Pigeons implements Listener {
             if (!poule.isValid()) continue;
             UUID id = poule.getUniqueId();
 
-            // modèle perdu (ex. /kill) : on le remet
-            ItemDisplay modele = modeles.get(id);
-            if (modele == null || !modele.isValid()) {
-                ItemDisplay trouve = trouverModele(poule);
-                if (trouve != null) modeles.put(id, trouve);
-                else ajouterModele(poule);
-            }
-
-            // danse quand un jukebox joue à côté
+            if (!modeleComplet(poule)) refaireModele(poule);   // modèle perdu (ex. /kill) : on le remet
             if (jukeboxProche(poule.getLocation())) danseJusqua.put(id, tick + 30);
+            if (cfgBool("pigeons-roucoulement", true) && hasard.nextInt(14) == 0) son(poule, "roucoule", 0.8f);
+            if (emotes.containsKey(id) || vols.containsKey(id)) continue;
 
-            // roucoulement
-            if (cfgBool("pigeons-roucoulement", true) && hasard.nextInt(14) == 0) son(poule.getLocation(), "roucoule", 0.8f);
-
-            // fin du perchage
+            // perché : il reste jusqu'à la fin (ou si son maître s'éloigne)
             Long finPerche = percheJusqua.get(id);
+            Player maitre = proprio(poule);
             if (finPerche != null) {
-                Player maitre = proprio(poule);
                 boolean maitreLoin = maitre != null && (maitre.getWorld() != poule.getWorld()
                         || maitre.getLocation().distanceSquared(poule.getLocation()) > 16 * 16);
                 if (tick >= finPerche || maitreLoin) {
                     percheJusqua.remove(id);
-                    poule.setAI(true);
-                    son(poule.getLocation(), "envol", 0.6f);
+                    liberer(poule);
+                    son(poule, "envol", 0.6f);
                 }
                 continue;
             }
-            if (vols.containsKey(id)) continue;
 
-            // pigeon apprivoisé : suit son maître
-            Player maitre = proprio(poule);
+            // apprivoisé : il suit son maître
             if (maitre != null && maitre.getWorld() == poule.getWorld() && maitre.getGameMode() != GameMode.SPECTATOR) {
                 double d2 = maitre.getLocation().distanceSquared(poule.getLocation());
                 if (d2 > 24 * 24 && maitre.isOnGround()) {
-                    teleporter(poule, maitre.getLocation());
+                    poule.teleport(maitre.getLocation());
                     continue;
                 }
                 if (d2 > 6 * 6) {
@@ -370,9 +512,32 @@ public class Pigeons implements Listener {
                     continue;
                 }
             }
+            if (!poule.isOnGround()) continue;
+            boolean danse = danseJusqua.containsKey(id);
 
-            // se perche sur une barrière de temps en temps
-            if (cfgBool("pigeons-perchage", true) && poule.isOnGround() && hasard.nextInt(12) == 0) {
+            // chante de temps en temps
+            if (!danse && cfgBool("pigeons-chant", true) && hasard.nextDouble() < cfgDouble("pigeons-chant-chance", 0.008)) {
+                chanter(poule);
+                continue;
+            }
+            // emotes au hasard
+            if (!danse && cfgBool("pigeons-emotes", true) && hasard.nextDouble() < cfgDouble("pigeons-emotes-chance", 0.02)) {
+                List<Image> images = switch (hasard.nextInt(7)) {
+                    case 0, 1 -> emoteDebout();
+                    case 2, 3 -> emoteAllonge();
+                    case 4, 5 -> emoteGriddy();
+                    default -> { // le combo : il se lève, s'allonge, puis fait le griddy
+                        List<Image> combo = new ArrayList<>(emoteDebout());
+                        combo.addAll(emoteAllonge());
+                        combo.addAll(emoteGriddy());
+                        yield combo;
+                    }
+                };
+                lancerEmote(poule, images);
+                continue;
+            }
+            // se perche sur une barrière
+            if (cfgBool("pigeons-perchage", true) && hasard.nextInt(12) == 0) {
                 Location perchoir = chercherBarriere(poule.getLocation(), 6);
                 if (perchoir != null) demarrerVol(poule, perchoir);
             }
@@ -409,7 +574,8 @@ public class Pigeons implements Listener {
         }
         if (trouvees.isEmpty()) return null;
         Block b = trouvees.get(ThreadLocalRandom.current().nextInt(trouvees.size()));
-        return b.getLocation().add(0.5, 1.5, 0.5);
+        // le haut VISIBLE du poteau est à +1 (la barrière « invisible » monte à +1,5)
+        return b.getLocation().add(0.5, 1.0, 0.5);
     }
 
     // ------------------------------------------------------------------ vol vers un perchoir
@@ -417,10 +583,10 @@ public class Pigeons implements Listener {
     private void demarrerVol(Chicken poule, Location arrivee) {
         Location depart = poule.getLocation();
         int duree = (int) Math.max(10, Math.min(40, depart.distance(arrivee) * 5));
-        arrivee.setYaw(depart.getYaw());
+        poule.getPathfinder().stopPathfinding();
         poule.setAI(false);
         vols.put(poule.getUniqueId(), new Vol(depart, arrivee, duree, new int[]{0}));
-        son(depart, "envol", 0.6f);
+        son(poule, "envol", 0.6f);
     }
 
     private void avancerVol(Chicken poule, Vol vol) {
@@ -429,16 +595,13 @@ public class Pigeons implements Listener {
         Location a = vol.depart(), b = vol.arrivee();
         double x = a.getX() + (b.getX() - a.getX()) * f;
         double z = a.getZ() + (b.getZ() - a.getZ()) * f;
-        double y = a.getY() + (b.getY() - a.getY()) * f + Math.sin(Math.PI * f) * 1.2;   // petite courbe
+        double y = a.getY() + (b.getY() - a.getY()) * f + Math.sin(Math.PI * f) * 1.2;
         float lacet = (float) Math.toDegrees(Math.atan2(-(b.getX() - a.getX()), b.getZ() - a.getZ()));
-        Location lieu = new Location(a.getWorld(), x, y, z, lacet, 0);
-        teleporter(poule, lieu);
+        poule.teleport(new Location(a.getWorld(), x, y, z, lacet, 0));
         poule.setBodyYaw(lacet);
         if (etape >= vol.duree()) {
             vols.remove(poule.getUniqueId());
-            int min = 15, max = 40;
-            percheJusqua.put(poule.getUniqueId(), tick + 20L * ThreadLocalRandom.current().nextInt(min, max + 1));
-            // reste perché : l'IA reste coupée (donc pas de gravité) jusqu'à la fin du perchage
+            percheJusqua.put(poule.getUniqueId(), tick + 20L * ThreadLocalRandom.current().nextInt(15, 41));
         }
     }
 
@@ -455,20 +618,24 @@ public class Pigeons implements Listener {
         if (joueur.getGameMode() != GameMode.CREATIVE) main.setAmount(main.getAmount() - 1);
         Location lieu = poule.getLocation().add(0, 0.6, 0);
         UUID id = poule.getUniqueId();
+        finirEmote(poule);
+        long finDanse = tick + 20L * Math.max(1, cfgInt("pigeons-danse-secondes", 5));
 
         if (estApprivoise(poule)) {
-            poule.setHealth(Math.min(poule.getHealth() + 2, poule.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue()));
-            danseJusqua.put(id, tick + 20L * Math.max(1, cfgInt("pigeons-danse-secondes", 5)));
+            double max = poule.getAttribute(Attribute.MAX_HEALTH).getValue();
+            poule.setHealth(Math.min(poule.getHealth() + 2, max));
+            danseJusqua.put(id, finDanse);
             lieu.getWorld().spawnParticle(Particle.NOTE, lieu.clone().add(0, 0.4, 0), 3, 0.3, 0.2, 0.3, 1);
-            son(lieu, "roucoule", 1f);
+            son(poule, "roucoule", 1f);
             return;
         }
-        if (ThreadLocalRandom.current().nextDouble() < cfgDouble("pigeons-chance-apprivoiser", 0.33)) {
+        // comme dans le mod : une graine suffit (réglable)
+        if (ThreadLocalRandom.current().nextDouble() < cfgDouble("pigeons-chance-apprivoisement", 1.0)) {
             poule.getPersistentDataContainer().set(cleProprio, PersistentDataType.STRING, joueur.getUniqueId().toString());
-            danseJusqua.put(id, tick + 20L * Math.max(1, cfgInt("pigeons-danse-secondes", 5)));
+            danseJusqua.put(id, finDanse);
             lieu.getWorld().spawnParticle(Particle.HEART, lieu, 7, 0.3, 0.3, 0.3, 0);
             lieu.getWorld().spawnParticle(Particle.NOTE, lieu.clone().add(0, 0.4, 0), 5, 0.3, 0.2, 0.3, 1);
-            son(lieu, "roucoule", 1f);
+            son(poule, "roucoule", 1f);
         } else {
             lieu.getWorld().spawnParticle(Particle.SMOKE, lieu, 7, 0.3, 0.3, 0.3, 0.01);
         }
@@ -492,28 +659,35 @@ public class Pigeons implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onDegats(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Chicken poule) || !estPigeon(poule)) return;
-        son(poule.getLocation(), "aie", 1f);
+        son(poule, "aie", 1f);
         UUID id = poule.getUniqueId();
-        if (percheJusqua.remove(id) != null) poule.setAI(true);   // il tombe de son perchoir
-        if (vols.remove(id) != null) poule.setAI(true);
+        boolean etaitBloque = percheJusqua.remove(id) != null | vols.remove(id) != null | emotes.remove(id) != null;
+        if (etaitBloque) liberer(poule);   // il tombe de son perchoir / arrête son emote
     }
 
     @EventHandler
     public void onMort(EntityDeathEvent e) {
         if (!(e.getEntity() instanceof Chicken poule) || !estPigeon(poule)) return;
-        son(poule.getLocation(), "mort", 1f);
+        son(poule, "mort", 1f);
         e.getDrops().clear();
         int plumes = ThreadLocalRandom.current().nextInt(0, 3);
         if (plumes > 0) e.getDrops().add(new ItemStack(Material.FEATHER, plumes));
-        for (Entity passager : poule.getPassengers()) if (estModele(passager)) passager.remove();
+        for (Entity passager : poule.getPassengers()) if (estModele(passager) || passager instanceof TextDisplay) passager.remove();
         oublier(poule.getUniqueId());
     }
 
     // ------------------------------------------------------------------ apparitions naturelles
 
+    private boolean bonBiome(Block sol) {
+        List<String> biomes = plugin.getConfig().getStringList("pigeons-biomes");
+        if (biomes.isEmpty()) return true;
+        String nom = sol.getBiome().getKey().getKey();
+        for (String b : biomes) if (b.trim().equalsIgnoreCase(nom) || b.trim().equalsIgnoreCase("minecraft:" + nom)) return true;
+        return false;
+    }
+
     private void apparitions() {
         int rayonNettoyage = Math.max(48, cfgInt("pigeons-rayon-disparition", 96));
-        // 1) pigeons sauvages trop loin de tous les joueurs : retirés
         for (Chicken poule : new ArrayList<>(corps.values())) {
             if (!poule.isValid() || estApprivoise(poule)) continue;
             boolean procheJoueur = false;
@@ -525,8 +699,7 @@ public class Pigeons implements Listener {
             }
             if (!procheJoueur) retirer(poule);
         }
-        // 2) nouveaux pigeons autour des joueurs
-        double chance = cfgDouble("pigeons-chance", 0.3);
+        double chance = cfgDouble("pigeons-chance", 1.0 / 137500);
         int max = Math.max(1, cfgInt("pigeons-max-autour", 4));
         int groupe = Math.max(1, cfgInt("pigeons-groupe", 2));
         ThreadLocalRandom hasard = ThreadLocalRandom.current();
@@ -542,7 +715,7 @@ public class Pigeons implements Listener {
             int z = joueur.getLocation().getBlockZ() + (int) (Math.sin(angle) * distance);
             if (!monde.isChunkLoaded(x >> 4, z >> 4)) continue;
             Block sol = monde.getHighestBlockAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES);
-            if (!Tag.DIRT.isTagged(sol.getType())) continue;
+            if (!sol.getType().isSolid() || !bonBiome(sol)) continue;
             if (!sol.getRelative(0, 1, 0).isEmpty() || !sol.getRelative(0, 2, 0).isEmpty()) continue;
             Location lieu = sol.getLocation().add(0.5, 1, 0.5);
             int nombre = (int) Math.min(groupe, max - autour);

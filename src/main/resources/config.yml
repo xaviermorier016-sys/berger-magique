@@ -222,23 +222,35 @@ canne-plaque-actif: true
 
 # ---------------------------------------------------------------------
 #  Pigeons (mob spécial avec son propre modèle 3D, grâce au pack de ressources)
-#  Ils apparaissent dans la nature autour des joueurs (herbe ou terre, Overworld).
-#  - Graines = apprivoisement (il danse quand il est apprivoisé) ; apprivoisé, il te suit
+#  - Une graine = apprivoisé, il danse ; apprivoisé, il te suit
 #  - Jukebox qui joue à côté = il danse
-#  - Il se perche sur les barrières de temps en temps, et il roucoule
+#  - Il se perche sur le haut des poteaux de barrière, roucoule et chante de temps en temps
+#  - Emotes au hasard : il se lève sur ses pattes, s'allonge, fait le griddy
 #  Pour un op : /summon chicken ~ ~ ~ {Tags:["pigeon"]}  -> devient un pigeon
 # ---------------------------------------------------------------------
 pigeons-actif: true
 pigeons-nom: "Pigeon"
-pigeons-intervalle-secondes: 60   # toutes les X secondes, chaque joueur a une chance d'en voir arriver
-pigeons-chance: 0.0000073         # 0.0000073 = 0,00073 % de chance à chaque fois ( le token fortnite quoi ) — mettre un POINT, pas une virgule
+# Apparition naturelle : seulement dans ces biomes, avec cette chance (par joueur, à chaque essai)
+pigeons-biomes: [desert]
+pigeons-intervalle-secondes: 60   # un essai toutes les X secondes pour chaque joueur
+pigeons-chance: 0.00000727        # 1 chance sur 137 500 — mettre un POINT, pas une virgule
 pigeons-groupe: 2                 # combien apparaissent ensemble
 pigeons-max-autour: 4             # pas plus que ça dans un rayon de 64 blocs autour d'un joueur
 pigeons-rayon-disparition: 96     # les pigeons SAUVAGES plus loin que ça de tout joueur sont retirés
-pigeons-chance-apprivoiser: 0.33  # chance par graine donnée (0.33 = 1 chance sur 3)
-pigeons-danse-secondes: 5         # durée de la danse quand on l'apprivoise / lui donne une graine
+pigeons-chance-apprivoisement: 1.0   # 1.0 = une seule graine suffit
+pigeons-danse-secondes: 5         # durée de la danse quand on lui donne une graine
 pigeons-perchage: true            # se perche sur les barrières
 pigeons-roucoulement: true
+pigeons-emotes: true              # debout, allongé, griddy
+pigeons-emotes-chance: 0.02       # chance par seconde quand il ne fait rien (0.02 = environ 1 fois par minute)
+pigeons-chant: true
+pigeons-chant-chance: 0.008       # chance par seconde (0.008 = environ 1 fois toutes les 2 minutes)
+# Ce qu'il dit dans sa bulle quand il chante (une ligne au hasard, codes couleur avec &).
+# Mets tes propres phrases ici.
+pigeons-paroles:
+  - "&e♪ Rou-rou-rouuu ♪"
+  - "&e♪ Des graines, des graines, encore des graines ♪"
+  - "&e♪ Le roi du toit, c'est moi ♪"
 # Réglages du modèle (seulement si le pigeon flotte, s'enfonce ou regarde à l'envers) :
 pigeons-modele-hauteur: -0.2      # monter/descendre le modèle (en blocs)
 pigeons-modele-taille: 1.0

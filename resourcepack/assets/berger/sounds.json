@@ -20,5 +20,18 @@
   "sounds": [
    "berger:pigeon/envol"
   ]
+ },
+ "pigeon.chant": {
+  "sounds": [
+   "berger:pigeon/chant"
+  ]
+ },
+ "musique.cucaracha": {
+  "sounds": [
+   {
+    "name": "berger:musique/cucaracha",
+    "stream": true
+   }
+  ]
  }
 }

@@ -918,14 +918,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // Maracas (sculk sensor + bâton) : chantent « La Cucaracha » et font danser l'adversaire
     // ------------------------------------------------------------------
 
-    // Mélodie traditionnelle jouée avec des notes de guitare.
-    // {demi-ton, durée en ticks} : 0 = fa# grave, 12 = fa# médium, -1 = silence
-    private static final int[][] CUCARACHA = {
-            {6, 2}, {6, 2}, {6, 2}, {11, 5}, {15, 8}, {-1, 4},
-            {6, 2}, {6, 2}, {6, 2}, {11, 5}, {15, 8}, {-1, 4},
-            {11, 3}, {11, 3}, {10, 3}, {10, 3}, {8, 3}, {8, 3}, {6, 10}
-    };
-    private static final long DUREE_CHANT_MS = 4000L;
+    // Durée de la musique de la Cucaracha (resourcepack : assets/berger/sounds/musique/cucaracha.ogg)
+    private static final long DUREE_CHANT_MS = 17000L;
 
     // ------------------------------------------------------------------
     // Coke (objet de farce) : sucre + poudre de glowstone + redstone en ligne.
@@ -1281,21 +1275,14 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         faireDanser(cible);
     }
 
-    // Joue la mélodie à l'endroit où se trouve le joueur, note après note
-    private void jouerCucaracha(LivingEntity joueur) {
-        long delai = 0;
-        for (int[] note : CUCARACHA) {
-            final int ton = note[0];
-            if (ton >= 0) {
-                getServer().getScheduler().runTaskLater(this, () -> {
-                    if (!joueur.isValid()) return;
-                    Location l = joueur.getLocation();
-                    float hauteur = (float) Math.pow(2.0, (ton - 12) / 12.0);
-                    joueur.getWorld().playSound(l, Sound.BLOCK_NOTE_BLOCK_GUITAR, SoundCategory.RECORDS, 2.0f, hauteur);
-                    joueur.getWorld().spawnParticle(Particle.NOTE, l.clone().add(0, 2.2, 0), 1, 0.3, 0.2, 0.3, 0.0);
-                }, delai);
-            }
-            delai += note[1];
+    // Joue la vraie musique de la Cucaracha (pack de ressources) : elle suit le joueur ou le mob
+    private void jouerCucaracha(LivingEntity cible) {
+        cible.getWorld().playSound(cible, "berger:musique.cucaracha", SoundCategory.RECORDS, 2.0f, 1.0f);
+        for (long t = 0; t < DUREE_CHANT_MS / 50; t += 5) {
+            getServer().getScheduler().runTaskLater(this, () -> {
+                if (!cible.isValid()) return;
+                cible.getWorld().spawnParticle(Particle.NOTE, cible.getLocation().add(0, 2.2, 0), 1, 0.3, 0.2, 0.3, 1.0);
+            }, t);
         }
     }
 
