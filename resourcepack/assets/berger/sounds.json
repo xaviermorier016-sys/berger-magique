@@ -1,0 +1,24 @@
+{
+ "pigeon.roucoule": {
+  "sounds": [
+   "berger:pigeon/roucoule1",
+   "berger:pigeon/roucoule2",
+   "berger:pigeon/roucoule3"
+  ]
+ },
+ "pigeon.aie": {
+  "sounds": [
+   "berger:pigeon/aie"
+  ]
+ },
+ "pigeon.mort": {
+  "sounds": [
+   "berger:pigeon/mort"
+  ]
+ },
+ "pigeon.envol": {
+  "sounds": [
+   "berger:pigeon/envol"
+  ]
+ }
+}

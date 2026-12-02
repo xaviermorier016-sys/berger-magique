@@ -117,7 +117,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleRecetteMaracas;
     private NamespacedKey cleCoke;
     private final Map<UUID, Item> presseursPlaque = new HashMap<>();
-    private NamespacedKey clePigeon;
     private byte[] packOctets;          // pack de ressources intégré au jar
     private byte[] packSha1;
     private HttpServer serveurPack;     // petit serveur web qui envoie le pack aux joueurs
@@ -150,7 +149,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cleRecetteDuplicateur = new NamespacedKey(this, "duplicateur_tnt_recette");
         cleRecetteMaracas = new NamespacedKey(this, "maracas_recette");
         cleCoke = new NamespacedKey(this, "coke");
-        clePigeon = new NamespacedKey(this, "pigeon");
         cleRecetteCoke = new NamespacedKey(this, "coke_recette");
         cleBonusLance = new NamespacedKey(this, "bonus_lance");
 
@@ -171,8 +169,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             getServer().getScheduler().runTaskTimer(this, this::majCannePlaque, 2L, 2L);
         }
         if (getConfig().getBoolean("pigeons-actif", true)) {
-            long ticksPigeons = 20L * Math.max(10, getConfig().getInt("pigeons-intervalle-secondes", 60));
-            getServer().getScheduler().runTaskTimer(this, this::majPigeons, ticksPigeons, ticksPigeons);
+            new Pigeons(this).demarrer();
         }
         if (getConfig().getBoolean("troll-actif", true)) {
             long ticks = 1200L * Math.max(1, getConfig().getInt("troll-intervalle-minutes", 10));
@@ -1039,69 +1036,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         if (e.getItem() == null || e.getItem().getType() != Material.FISHING_ROD) return;
         retirerPresseur(e.getPlayer().getUniqueId());
-    }
-
-    // ------------------------------------------------------------------
-    // Pigeons : des perroquets gris nommés « Pigeon » qui apparaissent dans la nature
-    // (prairies, forêts...). Ils s'apprivoisent avec des graines et dansent quand un
-    // jukebox joue à côté, comme tous les perroquets. Le pack de ressources leur donne
-    // l'apparence d'un pigeon. Les pigeons sauvages loin de tout joueur sont retirés
-    // pour ne pas surcharger le serveur ; les pigeons apprivoisés restent.
-    // ------------------------------------------------------------------
-
-    private boolean estPigeon(Entity entite) {
-        return entite instanceof org.bukkit.entity.Parrot
-                && entite.getPersistentDataContainer().has(clePigeon, PersistentDataType.BYTE);
-    }
-
-    private void majPigeons() {
-        int rayonNettoyage = Math.max(48, getConfig().getInt("pigeons-rayon-disparition", 96));
-        // 1) on retire les pigeons sauvages trop loin de tous les joueurs
-        for (World monde : getServer().getWorlds()) {
-            if (monde.getEnvironment() != World.Environment.NORMAL) continue;
-            for (org.bukkit.entity.Parrot p : monde.getEntitiesByClass(org.bukkit.entity.Parrot.class)) {
-                if (!estPigeon(p) || p.isTamed()) continue;
-                boolean procheJoueur = false;
-                for (Player joueur : monde.getPlayers()) {
-                    if (joueur.getLocation().distanceSquared(p.getLocation()) < (double) rayonNettoyage * rayonNettoyage) {
-                        procheJoueur = true;
-                        break;
-                    }
-                }
-                if (!procheJoueur) p.remove();
-            }
-        }
-        // 2) on en fait apparaître autour des joueurs
-        double chance = getConfig().getDouble("pigeons-chance", 0.3);
-        int max = Math.max(1, getConfig().getInt("pigeons-max-autour", 4));
-        int groupe = Math.max(1, getConfig().getInt("pigeons-groupe", 2));
-        ThreadLocalRandom hasard = ThreadLocalRandom.current();
-        for (Player joueur : getServer().getOnlinePlayers()) {
-            World monde = joueur.getWorld();
-            if (monde.getEnvironment() != World.Environment.NORMAL) continue;
-            if (hasard.nextDouble() >= chance) continue;
-            long autour = joueur.getNearbyEntities(64, 64, 64).stream().filter(this::estPigeon).count();
-            if (autour >= max) continue;
-            double angle = hasard.nextDouble() * Math.PI * 2;
-            double distance = 20 + hasard.nextDouble() * 20;
-            int x = joueur.getLocation().getBlockX() + (int) (Math.cos(angle) * distance);
-            int z = joueur.getLocation().getBlockZ() + (int) (Math.sin(angle) * distance);
-            if (!monde.isChunkLoaded(x >> 4, z >> 4)) continue;
-            Block sol = monde.getHighestBlockAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES);
-            if (!Tag.DIRT.isTagged(sol.getType())) continue;   // herbe, terre, podzol...
-            if (!sol.getRelative(0, 1, 0).isEmpty() || !sol.getRelative(0, 2, 0).isEmpty()) continue;
-            Location lieu = sol.getLocation().add(0.5, 1, 0.5);
-            int nombre = (int) Math.min(groupe, max - autour);
-            for (int i = 0; i < nombre; i++) {
-                monde.spawn(lieu.clone().add(hasard.nextDouble() - 0.5, 0, hasard.nextDouble() - 0.5),
-                        org.bukkit.entity.Parrot.class, p -> {
-                    p.setVariant(org.bukkit.entity.Parrot.Variant.GRAY);
-                    p.customName(texte(getConfig().getString("pigeons-nom", "Pigeon")));
-                    p.setCustomNameVisible(false);
-                    p.getPersistentDataContainer().set(clePigeon, PersistentDataType.BYTE, (byte) 1);
-                });
-            }
-        }
     }
 
     // Texte avec codes couleur « & » (ex : &6 pour l'or, &c pour le rouge)

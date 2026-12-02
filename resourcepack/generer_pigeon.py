@@ -1,35 +1,76 @@
-import random, sys
+"""Génère le modèle 3D (objet) et la texture du pigeon. Création originale.
+Usage : python3 generer_pigeon.py <dossier resourcepack>"""
+import json, random, sys, os
 from PIL import Image
-random.seed(7)
-im = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+
+racine = sys.argv[1] if len(sys.argv) > 1 else "."
+random.seed(11)
+T = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+
 def bruit(c, a=7):
     d = random.randint(-a, a)
     return tuple(max(0, min(255, v + d)) for v in c) + (255,)
-def rect(x0, y0, x1, y1, c, a=7):
+
+def zone(x0, y0, x1, y1, c, a=7):
     for x in range(x0, x1 + 1):
         for y in range(y0, y1 + 1):
-            im.putpixel((x, y), bruit(c, a))
-TETE=(98,106,128); CORPS=(140,148,168); POITRINE=(152,146,166); VENTRE=(165,170,186)
-VERT=(72,142,108); VIOLET=(124,86,148); AILE=(178,184,198); BARRE=(48,50,62); BOUT=(78,82,96)
-QUEUE=(122,130,150); NOIR=(42,44,54); BEC=(66,66,74); CIRE=(232,230,222); OEIL=(232,112,32); PATTE=(212,86,96)
-# tete + dessus de la tete
-rect(2,2,9,6,TETE); rect(10,0,21,4,TETE)
-for x in (3,6): im.putpixel((x,4),OEIL+(255,))
-# bec
-rect(11,7,14,9,BEC,3); rect(11,8,14,8,CIRE,3); im.putpixel((12,7),CIRE+(255,))
-rect(16,7,19,9,BEC,3)
-# corps : dessus/dessous puis les 4 cotes (haut = cou irise)
-rect(5,8,7,10,VERT,5); rect(8,8,10,10,VENTRE)
-rect(2,13,13,16,CORPS); rect(5,13,7,16,POITRINE)
-rect(2,11,13,11,VERT,6); rect(2,12,13,12,VIOLET,6)
-# ailes : gris clair, deux barres noires, bout fonce
-rect(19,8,26,15,AILE); rect(22,8,24,10,AILE)
-for y,c in ((12,BARRE),(14,BARRE),(15,BOUT)):
-    rect(19,y,26,y,c,4)
-# queue : bande sombre au bout
-rect(22,1,29,4,QUEUE); rect(22,5,29,5,NOIR,3)
-# pattes
-rect(14,18,17,20,PATTE,4)
-# plumet de perroquet (x2-9,y22-26) laisse transparent : un pigeon n'a pas de crete
-im.save(sys.argv[1])
-im.resize((512,512),Image.NEAREST).save("pigeon_apercu.png")
+            T.putpixel((x, y), bruit(c, a))
+
+CORPS = (138, 146, 166); TETE = (96, 104, 126); POITRINE = (158, 150, 170)
+VERT = (70, 142, 108); VIOLET = (126, 84, 150); AILE = (178, 184, 198)
+BARRE = (46, 48, 60); BOUT = (82, 86, 100); NOIR = (44, 46, 56)
+BEC = (60, 60, 68); CIRE = (230, 228, 220); OEIL = (236, 112, 30); PATTE = (214, 86, 96)
+
+zone(0, 0, 7, 7, CORPS)                 # A corps
+zone(8, 0, 15, 7, TETE)                 # B tête
+for y in range(8):                      # C cou irisé : vert en haut, violet en bas
+    for x in range(16, 24):
+        T.putpixel((x, y), bruit(VERT if y < 4 else VIOLET, 8))
+zone(24, 0, 31, 7, POITRINE)            # E poitrine / ventre
+zone(0, 8, 15, 15, AILE)                # D aile
+zone(5, 8, 6, 15, BARRE, 3); zone(9, 8, 10, 15, BARRE, 3); zone(13, 8, 15, 15, BOUT, 4)
+zone(16, 8, 19, 11, BEC, 3)             # F bec
+zone(20, 8, 23, 11, CIRE, 3)            # cire blanche
+zone(24, 8, 27, 11, PATTE, 4)           # G pattes
+zone(0, 16, 7, 23, TETE)                # H côté de la tête avec l'oeil
+zone(1, 18, 2, 19, OEIL, 0); T.putpixel((1, 18), (20, 20, 24, 255))
+zone(8, 16, 15, 23, CORPS)              # I queue, bande sombre au bout
+zone(8, 21, 15, 23, NOIR, 3)
+
+os.makedirs(f"{racine}/assets/berger/textures/item", exist_ok=True)
+T.save(f"{racine}/assets/berger/textures/item/pigeon.png")
+
+A = [0, 0, 4, 4]; B = [4, 0, 8, 4]; C = [8, 0, 12, 4]; E = [12, 0, 16, 4]
+D = [0, 4, 8, 8]; Dm = [8, 4, 0, 8]; F = [8, 4, 10, 6]; CI = [10, 4, 12, 6]; G = [12, 4, 14, 6]
+H = [0, 8, 4, 12]; Hm = [4, 8, 0, 12]; I = [4, 8, 8, 12]; Ibord = [4, 8, 8, 9]; Ibout = [4, 11, 8, 12]
+
+def bloc(nom, de, a, n, s, o, e, haut, bas):
+    f = {"north": n, "south": s, "west": o, "east": e, "up": haut, "down": bas}
+    return {"name": nom, "from": de, "to": a,
+            "faces": {k: {"uv": v, "texture": "#0"} for k, v in f.items()}}
+
+# Le pigeon regarde vers le nord (-Z). Pieds en y = 0.
+elements = [
+    bloc("patte_g", [6.5, 0, 8], [7.5, 2.5, 9], G, G, G, G, G, G),
+    bloc("patte_d", [8.5, 0, 8], [9.5, 2.5, 9], G, G, G, G, G, G),
+    bloc("doigts_g", [6.5, 0, 7], [7.5, 0.5, 8], G, G, G, G, G, G),
+    bloc("doigts_d", [8.5, 0, 7], [9.5, 0.5, 8], G, G, G, G, G, G),
+    bloc("corps", [5.5, 2.5, 5], [10.5, 7, 12], E, A, A, A, A, E),
+    bloc("cou", [6, 5, 4], [10, 9, 7], C, C, C, C, C, E),
+    bloc("tete", [6.5, 8.5, 2.5], [9.5, 11.5, 5.5], B, B, H, Hm, B, B),
+    bloc("bec", [7.5, 9.2, 1], [8.5, 10, 2.5], F, F, F, F, F, F),
+    bloc("cire", [7.5, 10, 1.8], [8.5, 10.3, 2.5], CI, CI, CI, CI, CI, CI),
+    bloc("aile_g", [5, 3.5, 5.5], [5.5, 6.8, 12.5], A, A, D, D, A, A),
+    bloc("aile_d", [10.5, 3.5, 5.5], [11, 6.8, 12.5], A, A, Dm, Dm, A, A),
+    bloc("queue", [6.5, 3.8, 11.5], [9.5, 4.8, 15.5], A, Ibout, Ibord, Ibord, I, I),
+]
+modele = {
+    "textures": {"0": "berger:item/pigeon", "particle": "berger:item/pigeon"},
+    "elements": elements,
+    "display": {"gui": {"rotation": [20, 135, 0], "translation": [0, 1, 0], "scale": [1, 1, 1]},
+                "ground": {"translation": [0, 2, 0], "scale": [0.6, 0.6, 0.6]}}
+}
+json.dump(modele, open(f"{racine}/assets/berger/models/item/pigeon.json", "w"), indent=1)
+json.dump({"model": {"type": "minecraft:model", "model": "berger:item/pigeon"}},
+          open(f"{racine}/assets/berger/items/pigeon.json", "w"), indent=1)
+print("ok")
