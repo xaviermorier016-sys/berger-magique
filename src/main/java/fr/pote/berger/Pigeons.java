@@ -1,6 +1,5 @@
 package fr.pote.berger;
 
-import io.papermc.paper.entity.TeleportFlag;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.GameMode;
@@ -137,7 +136,7 @@ public class Pigeons implements Listener {
     }
 
     private void teleporter(Chicken c, Location lieu) {
-        c.teleport(lieu, TeleportFlag.EntityState.RETAIN_PASSENGERS);
+        c.teleport(lieu);   // depuis 1.21.10, les passagers (le modèle) suivent par défaut
     }
 
     // ------------------------------------------------------------------ création
