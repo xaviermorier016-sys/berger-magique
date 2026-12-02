@@ -1148,7 +1148,14 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // reçoit la demande ; si resourcepack-obligatoire est true, refuser = être déconnecté.
     // ------------------------------------------------------------------
 
+    private static final String LIEN_PACK_GITHUB = "https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/pack-ressources.zip";
+
+    private String lienPack() {
+        return getConfig().getString("pack-lien", LIEN_PACK_GITHUB).trim();
+    }
+
     private void demarrerServeurPack() {
+        if (!lienPack().isEmpty()) return;   // le pack est téléchargé depuis GitHub : pas besoin de port
         if (!getConfig().getBoolean("pack-integre", true)) return;
         try (InputStream entree = getResource("pack-ressources.zip")) {
             if (entree == null) {
@@ -1181,21 +1188,21 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
             getLogger().info("Pack de ressources distribué sur le port " + port + ".");
         } catch (IOException ex) {
             getLogger().warning("Impossible d'ouvrir le port " + port + " pour le pack de ressources : "
-                    + ex.getMessage() + ". Change pack-port dans la config ou utilise resourcepack-url.");
+                    + ex.getMessage() + ". Change pack-port dans la config ou remplis pack-lien.");
             serveurPack = null;
         }
     }
 
     // Vrai si les joueurs recevront un pack (lien manuel ou pack intégré)
     private boolean packDisponible() {
-        return !getConfig().getString("resourcepack-url", "").isBlank() || serveurPack != null;
+        return !lienPack().isEmpty() || serveurPack != null;
     }
 
     private void envoyerPack(Player joueur) {
-        String url = getConfig().getString("resourcepack-url", "").trim();
+        String url = lienPack();
         byte[] sha1;
         if (!url.isEmpty()) {
-            sha1 = hexVersOctets(getConfig().getString("resourcepack-sha1", ""));
+            sha1 = null;   // pas de vérification : le pack sur GitHub peut changer sans casser le téléchargement
         } else if (serveurPack != null) {
             String adresse = getConfig().getString("pack-adresse", "").trim();
             if (adresse.isEmpty()) {

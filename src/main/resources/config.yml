@@ -180,25 +180,19 @@ maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
 
 # ---------------------------------------------------------------------
 #  Pack de ressources (textures des maracas et des pigeons)
-#  Le pack est DANS le plugin : rien à télécharger ni à héberger. Au démarrage, le plugin
-#  ouvre un petit serveur web sur le port pack-port et, à la connexion, chaque joueur reçoit
-#  la demande « Accepter le pack ». Si resourcepack-obligatoire est true, refuser = déconnecté.
-#  IMPORTANT : le port pack-port doit être ouvert chez l'hébergeur (comme le port du serveur).
-#  Si l'hébergeur ne permet pas d'ouvrir un 2e port, mets un lien dans resourcepack-url.
+#  À la connexion, chaque joueur reçoit la demande « Accepter le pack ».
+#  Si resourcepack-obligatoire est true, refuser = déconnecté.
+#  Le pack est téléchargé depuis le dépôt GitHub (il doit être PUBLIC) :
 # ---------------------------------------------------------------------
-pack-integre: true
-pack-port: 25566
-# Adresse du serveur pour le lien du pack. Vide = celle que le joueur a tapée pour se connecter
-# (marche dans la plupart des cas). Sinon mets l'IP ou le nom de domaine, sans le port.
-pack-adresse: ""
+pack-lien: "https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/pack-ressources.zip"
 pack-message: "&eAccepte le pack pour jouer : maracas et pigeons !"
 resourcepack-obligatoire: true    # true = refuser le pack = déconnecté
 
-# Lien manuel (facultatif) : s'il est rempli, il remplace le pack intégré.
-# Ex. avec le dépôt GitHub rendu public :
-#  https://raw.githubusercontent.com/xaviermorier016-sys/berger-magique/main/resourcepack/pack-ressources.zip
-resourcepack-url: ""
-resourcepack-sha1: "aa3c36608c3cd3ab378a48480d90e9e25811e9ee"
+# Plan B, seulement si pack-lien est vide ("") : le plugin envoie lui-même le pack par un
+# 2e port (pack-port), qui doit être ouvert chez l'hébergeur.
+pack-integre: true
+pack-port: 25566
+pack-adresse: ""                  # vide = l'adresse que le joueur a tapée pour se connecter
 
 # ---------------------------------------------------------------------
 #  papapalalala j'ai une question a vous poser est ce que je dois art tiktok
