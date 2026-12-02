@@ -74,9 +74,11 @@ json.dump(modele, open(f"{racine}/assets/berger/models/item/pigeon.json", "w"), 
 json.dump({"model": {"type": "minecraft:model", "model": "berger:item/pigeon"}},
           open(f"{racine}/assets/berger/items/pigeon.json", "w"), indent=1)
 
-# Modèle en deux morceaux pour l'animation : le corps et la tête (qui avance quand il marche)
+# Modèle en trois morceaux pour l'animation : le corps, la tête (qui avance quand il marche) et les pattes
 TETE = {"tete", "bec", "cire"}
-for partie, garder in (("pigeon_corps", lambda n: n not in TETE), ("pigeon_tete", lambda n: n in TETE)):
+PATTES = {"patte_g", "patte_d", "doigts_g", "doigts_d"}
+for partie, garder in (("pigeon_corps", lambda n: n not in TETE and n not in PATTES),
+                       ("pigeon_tete", lambda n: n in TETE), ("pigeon_pattes", lambda n: n in PATTES)):
     m = dict(modele); m["elements"] = [e for e in elements if garder(e["name"])]; m.pop("display")
     json.dump(m, open(f"{racine}/assets/berger/models/item/{partie}.json", "w"), indent=1)
     json.dump({"model": {"type": "minecraft:model", "model": f"berger:item/{partie}"}},

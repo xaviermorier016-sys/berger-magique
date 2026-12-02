@@ -67,8 +67,12 @@ public class Pigeons implements Listener {
             Material.PUMPKIN_SEEDS, Material.BEETROOT_SEEDS, Material.TORCHFLOWER_SEEDS, Material.PITCHER_POD);
     private static final NamespacedKey MODELE_CORPS = new NamespacedKey("berger", "pigeon_corps");
     private static final NamespacedKey MODELE_TETE = new NamespacedKey("berger", "pigeon_tete");
+    private static final NamespacedKey MODELE_PATTES = new NamespacedKey("berger", "pigeon_pattes");
     private static final byte PARTIE_CORPS = 2;
     private static final byte PARTIE_TETE = 3;
+    private static final byte PARTIE_PATTES = 4;
+    // la hanche (haut des pattes) : le corps pivote autour d'elle quand il se lève sur ses pattes
+    private static final Vector3f HANCHE = new Vector3f(0, 2.5f / 16f - 0.5f, -(8.5f / 16f - 0.5f));
 
     // Boîtes du modèle (en 16es de bloc), pour poser le pigeon pile sur le sol quelle que soit sa pose
     private static final float[][] BOITES = {
@@ -86,8 +90,16 @@ public class Pigeons implements Listener {
         }
     }
 
-    /** Une pose du pigeon : tangage (+ = bec en l'air), lacet, roulis en degrés ; décalages en blocs. */
-    private record Pose(float tangage, float lacet, float roulis, float dy, float teteAvant, float teteHaut) {}
+    /**
+     * Une pose du pigeon : tangage (+ = bec en l'air), lacet, roulis en degrés ; décalages en blocs.
+     * articule = les pattes restent droites au sol et le corps pivote sur la hanche ;
+     * sinon tout le pigeon tourne d'un bloc (pour s'allonger).
+     */
+    private record Pose(float tangage, float lacet, float roulis, float dy, float teteAvant, float teteHaut, boolean articule) {
+        Pose(float tangage, float lacet, float roulis, float dy, float teteAvant, float teteHaut) {
+            this(tangage, lacet, roulis, dy, teteAvant, teteHaut, true);
+        }
+    }
     private record Image(Pose pose, int ticks, int fondu) {}
     private record Vol(Location depart, Location arrivee, int duree, int[] avance) {}
     private record Emote(List<Image> images, int[] index, long[] finImage) {}
@@ -102,6 +114,7 @@ public class Pigeons implements Listener {
     private final Map<UUID, Chicken> corps = new HashMap<>();
     private final Map<UUID, ItemDisplay> partiesCorps = new HashMap<>();
     private final Map<UUID, ItemDisplay> partiesTete = new HashMap<>();
+    private final Map<UUID, ItemDisplay> partiesPattes = new HashMap<>();
     private final Map<UUID, Long> danseJusqua = new HashMap<>();
     private final Map<UUID, Long> percheJusqua = new HashMap<>();
     private final Map<UUID, Vol> vols = new HashMap<>();
@@ -195,7 +208,7 @@ public class Pigeons implements Listener {
         ItemDisplay d = poule.getWorld().spawn(poule.getLocation(), ItemDisplay.class, x -> {
             x.setItemStack(objet);
             x.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-            x.setTransformation(transformation(REPOS, partie == PARTIE_TETE));
+            x.setTransformation(transformation(REPOS, partie));
             x.setTeleportDuration(2);
             x.setRotation(poule.getBodyYaw(), 0);
             if (partie == PARTIE_CORPS) {
@@ -214,12 +227,16 @@ public class Pigeons implements Listener {
         UUID id = poule.getUniqueId();
         partiesCorps.put(id, creerPartie(poule, MODELE_CORPS, PARTIE_CORPS));
         partiesTete.put(id, creerPartie(poule, MODELE_TETE, PARTIE_TETE));
+        partiesPattes.put(id, creerPartie(poule, MODELE_PATTES, PARTIE_PATTES));
         poseActuelle.remove(id);
     }
 
     private boolean modeleComplet(Chicken poule) {
-        ItemDisplay c = partiesCorps.get(poule.getUniqueId()), t = partiesTete.get(poule.getUniqueId());
-        return c != null && c.isValid() && t != null && t.isValid();
+        UUID id = poule.getUniqueId();
+        for (ItemDisplay d : new ItemDisplay[]{partiesCorps.get(id), partiesTete.get(id), partiesPattes.get(id)}) {
+            if (d == null || !d.isValid()) return false;
+        }
+        return true;
     }
 
     private void prendreEnCharge(Entity entite) {
@@ -231,6 +248,7 @@ public class Pigeons implements Listener {
                 if (!estModele(passager)) continue;
                 if (partie(passager) == PARTIE_CORPS) partiesCorps.put(id, (ItemDisplay) passager);
                 else if (partie(passager) == PARTIE_TETE) partiesTete.put(id, (ItemDisplay) passager);
+                else if (partie(passager) == PARTIE_PATTES) partiesPattes.put(id, (ItemDisplay) passager);
             }
             if (!modeleComplet(poule)) refaireModele(poule);
             if (!poule.hasAI()) liberer(poule);   // perché/emote interrompu par un déchargement
@@ -250,6 +268,7 @@ public class Pigeons implements Listener {
         corps.remove(id);
         partiesCorps.remove(id);
         partiesTete.remove(id);
+        partiesPattes.remove(id);
         danseJusqua.remove(id);
         percheJusqua.remove(id);
         vols.remove(id);
@@ -271,54 +290,66 @@ public class Pigeons implements Listener {
 
     // ------------------------------------------------------------------ poses et animation
 
-    private Transformation transformation(Pose p, boolean tete) {
+    private Transformation transformation(Pose p, byte partie) {
         float taille = (float) cfgDouble("pigeons-modele-taille", 1.0);
         float hauteur = (float) cfgDouble("pigeons-modele-hauteur", -0.2);
-        Quaternionf q = new Quaternionf()
-                .rotateY((float) Math.toRadians(p.lacet()))
+        float correction = (float) Math.toRadians(cfgDouble("pigeons-modele-rotation", 0));
+        Quaternionf lacet = new Quaternionf().rotateY((float) Math.toRadians(p.lacet()));
+        Quaternionf q = new Quaternionf(lacet)
                 .rotateX((float) Math.toRadians(-p.tangage()))
                 .rotateZ((float) Math.toRadians(p.roulis()))
-                .rotateY((float) Math.toRadians(cfgDouble("pigeons-modele-rotation", 0)));
-        float minY = Float.MAX_VALUE;
-        for (Vector3f coin : COINS) minY = Math.min(minY, q.transform(new Vector3f(coin).mul(taille)).y);
-        Vector3f translation = new Vector3f(0, (hauteur - 0.5f) - minY + p.dy(), 0.1f);
-        if (tete) translation.add(q.transform(new Vector3f(0, p.teteHaut(), p.teteAvant()).mul(taille)));
-        return new Transformation(translation, q, new Vector3f(taille, taille, taille), new Quaternionf());
+                .rotateY(correction);
+        Vector3f echelle = new Vector3f(taille, taille, taille);
+        if (!p.articule()) {
+            // tout d'un bloc, posé pile sur le sol
+            float minY = Float.MAX_VALUE;
+            for (Vector3f coin : COINS) minY = Math.min(minY, q.transform(new Vector3f(coin).mul(taille)).y);
+            Vector3f t = new Vector3f(0, (hauteur - 0.5f) - minY + p.dy(), 0.1f);
+            if (partie == PARTIE_TETE) t.add(q.transform(new Vector3f(0, p.teteHaut(), p.teteAvant()).mul(taille)));
+            return new Transformation(t, q, echelle, new Quaternionf());
+        }
+        // pattes droites au sol, le corps pivote sur la hanche
+        Quaternionf qPattes = new Quaternionf(lacet).rotateY(correction);
+        Vector3f base = new Vector3f(0, hauteur - 0.5f + 0.5f * taille + p.dy(), 0.1f);
+        if (partie == PARTIE_PATTES) return new Transformation(base, qPattes, echelle, new Quaternionf());
+        Vector3f hanche = new Vector3f(HANCHE).mul(taille);
+        Vector3f t = new Vector3f(base).add(qPattes.transform(new Vector3f(hanche))).sub(q.transform(new Vector3f(hanche)));
+        if (partie == PARTIE_TETE) t.add(q.transform(new Vector3f(0, p.teteHaut(), p.teteAvant()).mul(taille)));
+        return new Transformation(t, q, echelle, new Quaternionf());
     }
 
     private void appliquerPose(Chicken poule, Pose pose, int fondu) {
         UUID id = poule.getUniqueId();
         if (pose.equals(poseActuelle.get(id))) return;
         poseActuelle.put(id, pose);
-        ItemDisplay c = partiesCorps.get(id), t = partiesTete.get(id);
-        if (c != null && c.isValid()) {
-            c.setInterpolationDelay(0);
-            c.setInterpolationDuration(fondu);
-            c.setTransformation(transformation(pose, false));
-        }
-        if (t != null && t.isValid()) {
-            t.setInterpolationDelay(0);
-            t.setInterpolationDuration(fondu);
-            t.setTransformation(transformation(pose, true));
-        }
+        poserPartie(partiesCorps.get(id), pose, PARTIE_CORPS, fondu);
+        poserPartie(partiesTete.get(id), pose, PARTIE_TETE, fondu);
+        poserPartie(partiesPattes.get(id), pose, PARTIE_PATTES, fondu);
+    }
+
+    private void poserPartie(ItemDisplay d, Pose pose, byte partie, int fondu) {
+        if (d == null || !d.isValid()) return;
+        d.setInterpolationDelay(0);
+        d.setInterpolationDuration(fondu);
+        d.setTransformation(transformation(pose, partie));
     }
 
     private List<Image> emoteDebout() {
         List<Image> l = new ArrayList<>();
-        l.add(new Image(new Pose(70, 0, 0, 0, 0, 0), 8, 8));                 // il se lève sur ses pattes
+        l.add(new Image(new Pose(38, 0, 0, 0.03f, 0, 0), 8, 8));             // il se lève sur ses pattes
         for (int i = 0; i < 2; i++) {
-            l.add(new Image(new Pose(70, 18, 0, 0, 0, 0), 14, 6));
-            l.add(new Image(new Pose(70, -18, 0, 0, 0, 0), 14, 6));
+            l.add(new Image(new Pose(38, 18, 0, 0.03f, 0, 0), 14, 6));
+            l.add(new Image(new Pose(38, -18, 0, 0.03f, 0, 0), 14, 6));
         }
-        l.add(new Image(new Pose(70, 0, 0, 0, 0, 0), 8, 6));
+        l.add(new Image(new Pose(38, 0, 0, 0.03f, 0, 0), 8, 6));
         l.add(new Image(REPOS, 8, 8));
         return l;
     }
 
     private List<Image> emoteAllonge() {
         List<Image> l = new ArrayList<>();
-        l.add(new Image(new Pose(0, 0, 90, 0, 0, 0), 12, 12));                // il s'allonge sur le côté
-        l.add(new Image(new Pose(0, 0, 90, 0, 0, 0), 60, 1));
+        l.add(new Image(new Pose(0, 0, 80, 0, 0, 0, false), 12, 12));        // il s'allonge sur le côté
+        l.add(new Image(new Pose(0, 0, 80, 0, 0, 0, false), 60, 1));
         l.add(new Image(REPOS, 10, 10));
         return l;
     }
@@ -425,7 +456,7 @@ public class Pigeons implements Listener {
             if (vol != null) avancerVol(poule, vol);
 
             float lacet = poule.getBodyYaw();
-            for (ItemDisplay d : new ItemDisplay[]{partiesCorps.get(id), partiesTete.get(id)}) {
+            for (ItemDisplay d : new ItemDisplay[]{partiesCorps.get(id), partiesTete.get(id), partiesPattes.get(id)}) {
                 if (d != null && d.isValid() && Math.abs(d.getYaw() - lacet) > 0.5f) d.setRotation(lacet, 0);
             }
             animer(poule);
@@ -469,7 +500,7 @@ public class Pigeons implements Listener {
         if (marche) {
             // comme un vrai pigeon : la tête avance, puis le corps la rattrape
             boolean tetedevant = (tick / 4) % 2 == 0;
-            appliquerPose(poule, new Pose(0, 0, 0, 0, tetedevant ? 0.06f : -0.01f, 0), 2);
+            appliquerPose(poule, new Pose(0, 0, 0, 0, tetedevant ? 0.09f : -0.02f, 0), 2);
         } else {
             appliquerPose(poule, REPOS, 4);
         }
