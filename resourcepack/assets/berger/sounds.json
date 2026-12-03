@@ -33,5 +33,10 @@
     "stream": true
    }
   ]
+ },
+ "musique.ggez": {
+  "sounds": [
+   "berger:musique/ggez"
+  ]
  }
 }

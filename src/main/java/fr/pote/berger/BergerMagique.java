@@ -12,6 +12,8 @@ import org.bukkit.GameMode;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Registry;
@@ -1237,6 +1239,13 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         Player joueur = e.getPlayer();
         if (!joueur.hasPermission("berger.maracas")) return;
 
+        // maracas mises dans un jukebox : « GG easy »
+        if (e.getAction() == Action.RIGHT_CLICK_BLOCK && e.getClickedBlock() != null
+                && e.getClickedBlock().getType() == Material.JUKEBOX && getConfig().getBoolean("maracas-jukebox", true)) {
+            jouerJukeboxMaracas(e.getClickedBlock());
+            return;
+        }
+
         long maintenant = System.currentTimeMillis();
         Long dernier = dernierChant.get(joueur.getUniqueId());
         if (dernier != null && maintenant - dernier < DUREE_CHANT_MS) return;
@@ -1273,6 +1282,34 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
 
         jouerCucaracha(cible);
         faireDanser(cible);
+    }
+
+    private final Map<Location, Long> dernierJukebox = new HashMap<>();
+
+    // Le jukebox « joue » les maracas : petites fanfares + les répliques au-dessus du jukebox
+    private void jouerJukeboxMaracas(Block jukebox) {
+        Location lieu = jukebox.getLocation();
+        long maintenant = System.currentTimeMillis();
+        Long dernier = dernierJukebox.get(lieu);
+        if (dernier != null && maintenant - dernier < 6000) return;
+        dernierJukebox.put(lieu, maintenant);
+        Location centre = lieu.clone().add(0.5, 1.0, 0.5);
+        jukebox.getWorld().playSound(centre, "berger:musique.ggez", SoundCategory.RECORDS, 2.0f, 1.0f);
+        List<String> lignes = getConfig().getStringList("maracas-jukebox-paroles");
+        if (lignes.isEmpty()) lignes = List.of("&aGG, fucking easy.", "&c« Hey, don't say that. »", "&e« Really? »", "&aFucking easy.");
+        for (int i = 0; i < lignes.size(); i++) {
+            String ligne = lignes.get(i);
+            getServer().getScheduler().runTaskLater(this, () -> {
+                if (jukebox.getType() != Material.JUKEBOX) return;
+                TextDisplay bulle = jukebox.getWorld().spawn(centre.clone().add(0, 0.6, 0), TextDisplay.class, b -> {
+                    b.text(texte(ligne));
+                    b.setBillboard(Display.Billboard.CENTER);
+                    b.setPersistent(false);
+                });
+                jukebox.getWorld().spawnParticle(Particle.NOTE, centre.clone().add(0, 0.3, 0), 4, 0.3, 0.2, 0.3, 1.0);
+                getServer().getScheduler().runTaskLater(this, bulle::remove, 24L);
+            }, i * 25L);
+        }
     }
 
     // Joue la vraie musique de la Cucaracha (pack de ressources) : elle suit le joueur ou le mob

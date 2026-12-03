@@ -177,6 +177,13 @@ maracas-fait-lacher-inventaire: true
 # permission berger.maracas.immunite le sont aussi.
 maracas-immunises: [Revix_007, Miulo95]
 maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
+# Clic droit sur un jukebox avec les maracas : il « joue » ces répliques (une toutes les 1,25 s)
+maracas-jukebox: true
+maracas-jukebox-paroles:
+  - "&aGG, fucking easy."
+  - "&c« Hey, don't say that. »"
+  - "&e« Really? »"
+  - "&aFucking easy."
 
 # ---------------------------------------------------------------------
 #  Pack de ressources (textures des maracas et des pigeons)
@@ -222,8 +229,8 @@ canne-plaque-actif: true
 
 # ---------------------------------------------------------------------
 #  Pigeons (mob spécial avec son propre modèle 3D, grâce au pack de ressources)
-#  - Une graine = apprivoisé, il danse ; apprivoisé, il te suit
-#  - Jukebox qui joue à côté = il danse
+#  - Une graine = apprivoisé : ses pattes s'allongent et il danse le logobi ; apprivoisé, il te suit
+#  - Jukebox qui joue à côté = il danse le logobi
 #  - Il se perche sur le haut des poteaux de barrière, roucoule et chante de temps en temps
 #  - Emotes au hasard : il se lève sur ses pattes, s'allonge, fait le griddy
 #  Pour un op : /summon chicken ~ ~ ~ {Tags:["pigeon"]}  -> devient un pigeon
@@ -238,7 +245,10 @@ pigeons-groupe: 2                 # combien apparaissent ensemble
 pigeons-max-autour: 4             # pas plus que ça dans un rayon de 64 blocs autour d'un joueur
 pigeons-rayon-disparition: 96     # les pigeons SAUVAGES plus loin que ça de tout joueur sont retirés
 pigeons-chance-apprivoisement: 1.0   # 1.0 = une seule graine suffit
-pigeons-danse-secondes: 5         # durée de la danse quand on lui donne une graine
+pigeons-danse-secondes: 6         # graine donnée : pattes allongées + logobi pendant X secondes
+pigeons-jambes-geant: 4.0         # longueur des pattes quand il est nourri (1 = normal)
+pigeons-hitbox: 0.6               # taille du hitbox normalement (1 = poule normale)
+pigeons-hitbox-geant: 1.6         # taille du hitbox quand il a les pattes allongées
 pigeons-perchage: true            # se perche sur les barrières
 pigeons-roucoulement: true
 pigeons-emotes: true              # debout, allongé, griddy
