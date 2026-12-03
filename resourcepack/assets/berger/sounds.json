@@ -35,7 +35,7 @@
  "musique.logobi": {
   "sounds": [
    {
-    "name": "berger:musique/logobi",
+    "name": "berger:musique/pigeon_danse",
     "stream": true
    }
   ]

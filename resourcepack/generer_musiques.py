@@ -146,7 +146,7 @@ print("logobi :", round(len(lg) / SR, 2), "s")
 fichier = f"{racine}/assets/berger/sounds.json"
 d = json.load(open(fichier)) if os.path.exists(fichier) else {}
 d["pigeon.chant"] = {"sounds": ["berger:pigeon/chant"]}
-d["musique.logobi"] = {"sounds": [{"name": "berger:musique/logobi", "stream": True}]}
+d["musique.logobi"] = {"sounds": [{"name": "berger:musique/pigeon_danse", "stream": True}]}   # musique fournie (2 fois, ~30 s)
 d["musique.ggez"] = {"sounds": ["berger:musique/ggez"]}
 d["musique.cucaracha"] = {"sounds": [{"name": "berger:musique/cucaracha", "stream": True}]}
 json.dump(d, open(fichier, "w"), indent=1)
