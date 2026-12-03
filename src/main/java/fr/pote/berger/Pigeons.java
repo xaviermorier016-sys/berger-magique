@@ -588,12 +588,23 @@ public class Pigeons implements Listener {
             boolean nouveauTemps = (tick - debut) % 9 == 0;
             int phase = (int) (temps % 4);
             float balance = (temps % 2 == 0) ? 6f : -6f;
-            Pose p = switch (phase) {
-                case 0 -> new Pose(4, 0, balance, 0.04f, 0.03f, 0, true, jambes, 0, 160, 6);    // sous le bec
-                case 2 -> new Pose(8, 0, balance, 0.04f, 0.02f, 0.02f, true, jambes, 0, 160, 38); // jusqu'aux yeux
-                default -> new Pose(0, 0, balance, 0, -0.01f, 0, true, jambes, 0, 0, 0);          // retour au départ
-            };
-            appliquerPose(poule, p, 7);
+            // les ailes tournent vers l'avant EN PASSANT PAR LE BAS (comme des bras qui balancent),
+            // avec une étape « ailes en bas » au milieu pour que le mouvement ne coupe pas par le côté
+            int dansTemps = (int) ((tick - debut) % 9);
+            boolean milieu = dansTemps < 3;
+            Pose p;
+            switch (phase) {
+                case 0 -> p = milieu                                               // vers le dessous du bec
+                        ? new Pose(2, 0, balance, 0.02f, 0.01f, 0, true, jambes, 0, 0, -95)
+                        : new Pose(4, 0, balance, 0.04f, 0.03f, 0, true, jambes, 0, -20, -170);
+                case 2 -> p = milieu                                               // vers les yeux
+                        ? new Pose(2, 0, balance, 0.02f, 0.01f, 0, true, jambes, 0, 0, -95)
+                        : new Pose(8, 0, balance, 0.04f, 0.02f, 0.02f, true, jambes, 0, -20, -210);
+                default -> p = dansTemps < 4                                       // retour au départ, par le bas
+                        ? new Pose(1, 0, balance, 0.01f, 0, 0, true, jambes, 0, 0, -100)
+                        : new Pose(0, 0, balance, 0, -0.01f, 0, true, jambes, 0, 0, 0);
+            }
+            appliquerPose(poule, p, milieu || (phase % 2 == 1 && dansTemps < 4) ? 3 : 5);
             if (nouveauTemps && (phase == 0 || phase == 2)) son(poule, "aile", 0.7f);
             if (nouveauTemps && geantJusqua.containsKey(id)) majParoles(poule, temps);
             return;
