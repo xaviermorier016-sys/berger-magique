@@ -104,9 +104,9 @@ for k, (n1, n2) in enumerate([("C5", "G5"), ("Bb4", "F5"), ("G4", "D5"), ("C5", 
     mixer(g, t0, maraca(int(0.08 * SR)), 0.3); mixer(g, t0 + 0.2, maraca(int(0.08 * SR)), 0.3)
 ecrire(f"{racine}/assets/berger/sounds/musique/ggez.ogg", g)
 
-# ---------------- Morceau original façon coupé-décalé / logobi (~25 s) pour la danse du pigeon
-BPM = 128; B = 60 / BPM; S16 = B / 4
-mesures = 13
+# ---------------- Morceau original façon coupé-décalé / logobi (~30 s) pour la danse du pigeon
+BPM = 400 / 3; B = 60 / BPM; S16 = B / 4   # 1 temps = 9 ticks (calé sur la danse)
+mesures = 17
 lg = np.zeros(int((mesures * 4 * B + 1.5) * SR))
 def kick(n=int(0.25 * SR)):
     t = np.arange(n) / SR; f = 50 + 90 * np.exp(-t * 35)

@@ -21,15 +21,21 @@
    "berger:pigeon/envol"
   ]
  },
+ "pigeon.aile": {
+  "sounds": [
+   "berger:pigeon/aile1",
+   "berger:pigeon/aile2"
+  ]
+ },
  "pigeon.chant": {
   "sounds": [
    "berger:pigeon/chant"
   ]
  },
- "musique.cucaracha": {
+ "musique.logobi": {
   "sounds": [
    {
-    "name": "berger:musique/cucaracha",
+    "name": "berger:musique/logobi",
     "stream": true
    }
   ]
@@ -39,10 +45,10 @@
    "berger:musique/ggez"
   ]
  },
- "musique.logobi": {
+ "musique.cucaracha": {
   "sounds": [
    {
-    "name": "berger:musique/logobi",
+    "name": "berger:musique/cucaracha",
     "stream": true
    }
   ]

@@ -50,19 +50,27 @@ def bloc(nom, de, a, n, s, o, e, haut, bas):
             "faces": {k: {"uv": v, "texture": "#0"} for k, v in f.items()}}
 
 # Le pigeon regarde vers le nord (-Z). Pieds en y = 0.
+POINTE = [6.5, 4, 8, 8]   # bout sombre de l'aile
 elements = [
-    bloc("patte_g", [6.5, 0, 8], [7.5, 2.5, 9], G, G, G, G, G, G),
-    bloc("patte_d", [8.5, 0, 8], [9.5, 2.5, 9], G, G, G, G, G, G),
-    bloc("doigts_g", [6.5, 0, 7], [7.5, 0.5, 8], G, G, G, G, G, G),
-    bloc("doigts_d", [8.5, 0, 7], [9.5, 0.5, 8], G, G, G, G, G, G),
+    bloc("patte_g", [6.6, 0, 8], [7.4, 3, 8.8], G, G, G, G, G, G),
+    bloc("patte_d", [8.6, 0, 8], [9.4, 3, 8.8], G, G, G, G, G, G),
+    bloc("doigts_g", [6.5, 0, 6.8], [7.5, 0.4, 8.2], G, G, G, G, G, G),
+    bloc("doigts_d", [8.5, 0, 6.8], [9.5, 0.4, 8.2], G, G, G, G, G, G),
     bloc("corps", [5.5, 2.5, 5], [10.5, 7, 12], E, A, A, A, A, E),
-    bloc("cou", [6, 5, 4], [10, 9, 7], C, C, C, C, C, E),
-    bloc("tete", [6.5, 8.5, 2.5], [9.5, 11.5, 5.5], B, B, H, Hm, B, B),
-    bloc("bec", [7.5, 9.2, 1], [8.5, 10, 2.5], F, F, F, F, F, F),
-    bloc("cire", [7.5, 10, 1.8], [8.5, 10.3, 2.5], CI, CI, CI, CI, CI, CI),
-    bloc("aile_g", [5, 3.5, 5.5], [5.5, 6.8, 12.5], A, A, D, D, A, A),
-    bloc("aile_d", [10.5, 3.5, 5.5], [11, 6.8, 12.5], A, A, Dm, Dm, A, A),
+    bloc("ventre", [6, 2.8, 4.2], [10, 6.4, 5.2], E, E, E, E, E, E),
+    bloc("dos", [6, 6.8, 6], [10, 7.4, 11.5], A, A, A, A, A, A),
+    bloc("cou", [6, 5, 3.6], [10, 9.6, 7], C, C, C, C, C, E),
+    bloc("tete", [6.5, 8.3, 2.4], [9.5, 11.4, 5.6], B, B, H, Hm, B, B),
+    bloc("crane", [7, 11.3, 2.9], [9, 11.8, 5.1], B, B, B, B, B, B),
+    bloc("bec", [7.5, 9.2, 1], [8.5, 9.9, 2.6], F, F, F, F, F, F),
+    bloc("bout_bec", [7.6, 9.0, 0.6], [8.4, 9.6, 1.1], F, F, F, F, F, F),
+    bloc("cire", [7.5, 9.9, 1.8], [8.5, 10.2, 2.6], CI, CI, CI, CI, CI, CI),
+    bloc("aile_g", [5, 3.6, 5.5], [5.6, 6.9, 12.8], A, A, D, D, A, A),
+    bloc("pointe_g", [5.1, 3.8, 12.8], [5.6, 5.2, 14.5], POINTE, POINTE, POINTE, POINTE, POINTE, POINTE),
+    bloc("aile_d", [10.4, 3.6, 5.5], [11, 6.9, 12.8], A, A, Dm, Dm, A, A),
+    bloc("pointe_d", [10.4, 3.8, 12.8], [10.9, 5.2, 14.5], POINTE, POINTE, POINTE, POINTE, POINTE, POINTE),
     bloc("queue", [6.5, 3.8, 11.5], [9.5, 4.8, 15.5], A, Ibout, Ibord, Ibord, I, I),
+    bloc("eventail", [6.2, 3.9, 14.5], [9.8, 4.6, 16], Ibout, Ibout, Ibout, Ibout, Ibout, Ibout),
 ]
 modele = {
     "textures": {"0": "berger:item/pigeon", "particle": "berger:item/pigeon"},
@@ -75,12 +83,12 @@ json.dump({"model": {"type": "minecraft:model", "model": "berger:item/pigeon"}},
           open(f"{racine}/assets/berger/items/pigeon.json", "w"), indent=1)
 
 # Modèle en cinq morceaux pour l'animation : corps, tête, pattes et les deux ailes
-TETE = {"tete", "bec", "cire"}
+TETE = {"tete", "crane", "bec", "bout_bec", "cire"}
 PATTES = {"patte_g", "patte_d", "doigts_g", "doigts_d"}
-AILES = {"aile_g", "aile_d"}
-for partie, garder in (("pigeon_corps", lambda n: n not in TETE and n not in PATTES and n not in AILES),
+AILE_G = {"aile_g", "pointe_g"}; AILE_D = {"aile_d", "pointe_d"}
+for partie, garder in (("pigeon_corps", lambda n: n not in TETE | PATTES | AILE_G | AILE_D),
                        ("pigeon_tete", lambda n: n in TETE), ("pigeon_pattes", lambda n: n in PATTES),
-                       ("pigeon_aile_g", lambda n: n == "aile_g"), ("pigeon_aile_d", lambda n: n == "aile_d")):
+                       ("pigeon_aile_g", lambda n: n in AILE_G), ("pigeon_aile_d", lambda n: n in AILE_D)):
     m = dict(modele); m["elements"] = [e for e in elements if garder(e["name"])]; m.pop("display")
     json.dump(m, open(f"{racine}/assets/berger/models/item/{partie}.json", "w"), indent=1)
     json.dump({"model": {"type": "minecraft:model", "model": f"berger:item/{partie}"}},

@@ -76,17 +76,17 @@ public class Pigeons implements Listener {
     private static final NamespacedKey[] MODELES = {MODELE_CORPS, MODELE_TETE, MODELE_PATTES,
             new NamespacedKey("berger", "pigeon_aile_g"), new NamespacedKey("berger", "pigeon_aile_d")};
     // épaules : les ailes battent autour de ces points
-    private static final Vector3f EPAULE_G = new Vector3f(-(5.25f / 16f - 0.5f), 6.8f / 16f - 0.5f, -(9f / 16f - 0.5f));
-    private static final Vector3f EPAULE_D = new Vector3f(-(10.75f / 16f - 0.5f), 6.8f / 16f - 0.5f, -(9f / 16f - 0.5f));
-    private static final float HAUTEUR_PATTES = 2.5f / 16f;
+    private static final Vector3f EPAULE_G = new Vector3f(-(5.3f / 16f - 0.5f), 6.6f / 16f - 0.5f, -(6f / 16f - 0.5f));
+    private static final Vector3f EPAULE_D = new Vector3f(-(10.7f / 16f - 0.5f), 6.6f / 16f - 0.5f, -(6f / 16f - 0.5f));
+    private static final float HAUTEUR_PATTES = 3f / 16f;
     // la hanche (haut des pattes) : le corps pivote autour d'elle quand il se lève sur ses pattes
     private static final Vector3f HANCHE = new Vector3f(0, 2.5f / 16f - 0.5f, -(8.5f / 16f - 0.5f));
 
     // Boîtes du modèle (en 16es de bloc), pour poser le pigeon pile sur le sol quelle que soit sa pose
     private static final float[][] BOITES = {
-            {6.5f, 0, 7, 9.5f, 2.5f, 9}, {5.5f, 2.5f, 5, 10.5f, 7, 12}, {6, 5, 4, 10, 9, 7},
-            {6.5f, 8.5f, 2.5f, 9.5f, 11.5f, 5.5f}, {7.5f, 9.2f, 1, 8.5f, 10.3f, 2.5f},
-            {5, 3.5f, 5.5f, 11, 6.8f, 12.5f}, {6.5f, 3.8f, 11.5f, 9.5f, 4.8f, 15.5f}};
+            {6.5f, 0, 6.8f, 9.5f, 3, 8.8f}, {5.5f, 2.5f, 4.2f, 10.5f, 7.4f, 12}, {6, 5, 3.6f, 10, 9.6f, 7},
+            {6.5f, 8.3f, 2.4f, 9.5f, 11.8f, 5.6f}, {7.5f, 9, 0.6f, 8.5f, 10.2f, 2.6f},
+            {5, 3.6f, 5.5f, 11, 6.9f, 14.5f}, {6.2f, 3.8f, 11.5f, 9.8f, 4.8f, 16}};
     private static final List<Vector3f> COINS = new ArrayList<>();
     static {
         for (float[] b : BOITES) {
@@ -105,12 +105,16 @@ public class Pigeons implements Listener {
      * jambes = longueur des pattes (1 = normal) ; ailes = ouverture des ailes en degrés.
      */
     private record Pose(float tangage, float lacet, float roulis, float dy, float teteAvant, float teteHaut,
-                        boolean articule, float jambes, float ailes) {
+                        boolean articule, float jambes, float ailes, float ailesAvant, float ailesHaut) {
         Pose(float tangage, float lacet, float roulis, float dy, float teteAvant, float teteHaut) {
-            this(tangage, lacet, roulis, dy, teteAvant, teteHaut, true, 1, 0);
+            this(tangage, lacet, roulis, dy, teteAvant, teteHaut, true, 1, 0, 0, 0);
         }
         Pose(float tangage, float lacet, float roulis, float dy, float teteAvant, float teteHaut, boolean articule) {
-            this(tangage, lacet, roulis, dy, teteAvant, teteHaut, articule, 1, 0);
+            this(tangage, lacet, roulis, dy, teteAvant, teteHaut, articule, 1, 0, 0, 0);
+        }
+        Pose(float tangage, float lacet, float roulis, float dy, float teteAvant, float teteHaut,
+             boolean articule, float jambes, float ailes) {
+            this(tangage, lacet, roulis, dy, teteAvant, teteHaut, articule, jambes, ailes, 0, 0);
         }
     }
     private record Image(Pose pose, int ticks, int fondu) {}
@@ -129,6 +133,8 @@ public class Pigeons implements Listener {
     private final Map<UUID, ItemDisplay[]> parties = new HashMap<>();
     private final Map<UUID, Long> danseJusqua = new HashMap<>();   // il danse le logobi
     private final Map<UUID, Long> geantJusqua = new HashMap<>();   // pattes allongées (après une graine)
+    private final Map<UUID, Long> danseDebut = new HashMap<>();
+    private final Map<UUID, TextDisplay> bullesDanse = new HashMap<>();
     private final Map<UUID, Long> percheJusqua = new HashMap<>();
     private final Map<UUID, Vol> vols = new HashMap<>();
     private final Map<UUID, Emote> emotes = new HashMap<>();
@@ -193,7 +199,16 @@ public class Pigeons implements Listener {
 
     private void son(Chicken poule, String nom, float volume) {
         float hauteur = 0.9f + ThreadLocalRandom.current().nextFloat() * 0.2f;
-        poule.getWorld().playSound(poule, "berger:pigeon." + nom, SoundCategory.NEUTRAL, volume, hauteur);
+        jouer(poule, "berger:pigeon." + nom, SoundCategory.NEUTRAL, volume, hauteur);
+    }
+
+    // La poule est silencieuse (setSilent), et le jeu coupe les sons attachés à une entité silencieuse :
+    // on attache donc le son au modèle affiché, qui suit le pigeon.
+    private void jouer(Chicken poule, String son, SoundCategory categorie, float volume, float hauteur) {
+        ItemDisplay[] liste = parties.get(poule.getUniqueId());
+        Entity source = liste != null && liste[0] != null && liste[0].isValid() ? liste[0] : null;
+        if (source != null) poule.getWorld().playSound(source, son, categorie, volume, hauteur);
+        else poule.getWorld().playSound(poule.getLocation(), son, categorie, volume, hauteur);
     }
 
     // ------------------------------------------------------------------ création du pigeon et de son modèle
@@ -282,6 +297,9 @@ public class Pigeons implements Listener {
         parties.remove(id);
         danseJusqua.remove(id);
         geantJusqua.remove(id);
+        danseDebut.remove(id);
+        TextDisplay bulle = bullesDanse.remove(id);
+        if (bulle != null) bulle.remove();
         percheJusqua.remove(id);
         vols.remove(id);
         emotes.remove(id);
@@ -356,8 +374,12 @@ public class Pigeons implements Listener {
         }
         if (partie == PARTIE_AILE_G || partie == PARTIE_AILE_D) {
             boolean gauche = partie == PARTIE_AILE_G;
-            float angle = (float) Math.toRadians(gauche ? p.ailes() : -p.ailes());
-            Quaternionf qAile = new Quaternionf(q).rotateZ(angle);
+            float signe = gauche ? 1f : -1f;
+            // ailesAvant : l'aile part vers l'avant (et se croise avec l'autre) ; ailesHaut : elle monte ; ailes : elle s'ouvre
+            Quaternionf qAile = new Quaternionf(q)
+                    .rotateY((float) Math.toRadians(signe * p.ailesAvant()))
+                    .rotateX((float) Math.toRadians(p.ailesHaut()))
+                    .rotateZ((float) Math.toRadians(signe * p.ailes()));
             Vector3f epaule = new Vector3f(gauche ? EPAULE_G : EPAULE_D).mul(taille);
             Vector3f t = new Vector3f(tCorps).add(q.transform(new Vector3f(epaule))).sub(qAile.transform(new Vector3f(epaule)));
             return new Transformation(t, qAile, echelle, new Quaternionf());
@@ -447,7 +469,7 @@ public class Pigeons implements Listener {
 
     private void chanter(Chicken poule) {
         lancerEmote(poule, emoteChant());
-        poule.getWorld().playSound(poule, "berger:pigeon.chant", SoundCategory.NEUTRAL, 1f, 1f);
+        jouer(poule, "berger:pigeon.chant", SoundCategory.NEUTRAL, 1f, 1f);
         List<String> paroles = plugin.getConfig().getStringList("pigeons-paroles");
         if (paroles.isEmpty()) return;
         String ligne = paroles.get(ThreadLocalRandom.current().nextInt(paroles.size()));
@@ -559,30 +581,29 @@ public class Pigeons implements Listener {
         // le logobi : les épaules (les ailes) qui bougent en rythme, la tête qui pique
         Long finDanse = danseJusqua.get(id);
         if (finDanse != null && tick < finDanse) {
-            // le logobi change de pas toutes les 4 secondes
-            int style = (int) (((finDanse - tick) / 80) % 3);
-            int k = (int) ((tick / 3) % 4);
-            Pose p = switch (style) {
-                case 0 -> switch (k) {     // les épaules
-                    case 0 -> new Pose(5, 12, 14, 0.03f, 0.05f, 0, true, jambes, 28);
-                    case 2 -> new Pose(5, -12, -14, 0.03f, 0.05f, 0, true, jambes, 28);
-                    default -> new Pose(0, 0, 0, 0, -0.02f, 0, true, jambes, 4);
-                };
-                case 1 -> switch (k) {     // il sautille en tournant, ailes ouvertes
-                    case 0 -> new Pose(8, 30, 0, 0.1f, 0.03f, 0, true, jambes, 45);
-                    case 2 -> new Pose(8, -30, 0, 0.1f, 0.03f, 0, true, jambes, 45);
-                    default -> new Pose(-4, 0, 0, 0, 0, 0, true, jambes, 15);
-                };
-                default -> switch (k) {    // la tête qui pique en rythme, le corps qui balance
-                    case 0 -> new Pose(-10, 0, 8, 0, 0.1f, -0.02f, true, jambes, 20);
-                    case 2 -> new Pose(-10, 0, -8, 0, 0.1f, -0.02f, true, jambes, 20);
-                    default -> new Pose(10, 0, 0, 0.04f, -0.03f, 0.02f, true, jambes, 6);
-                };
+            // le logobi : toutes les 9 ticks (un temps de la musique), les ailes se croisent sous le bec,
+            // reviennent, montent jusqu'aux yeux, reviennent... ; le corps balance en rythme
+            long debut = danseDebut.getOrDefault(id, tick);
+            long temps = (tick - debut) / 9;
+            boolean nouveauTemps = (tick - debut) % 9 == 0;
+            int phase = (int) (temps % 4);
+            float balance = (temps % 2 == 0) ? 6f : -6f;
+            Pose p = switch (phase) {
+                case 0 -> new Pose(4, 0, balance, 0.04f, 0.03f, 0, true, jambes, 0, 160, 6);    // sous le bec
+                case 2 -> new Pose(8, 0, balance, 0.04f, 0.02f, 0.02f, true, jambes, 0, 160, 38); // jusqu'aux yeux
+                default -> new Pose(0, 0, balance, 0, -0.01f, 0, true, jambes, 0, 0, 0);          // retour au départ
             };
-            appliquerPose(poule, p, 3);
+            appliquerPose(poule, p, 7);
+            if (nouveauTemps && (phase == 0 || phase == 2)) son(poule, "aile", 0.7f);
+            if (nouveauTemps && geantJusqua.containsKey(id)) majParoles(poule, temps);
             return;
         }
-        if (finDanse != null) danseJusqua.remove(id);
+        if (finDanse != null) {
+            danseJusqua.remove(id);
+            danseDebut.remove(id);
+            TextDisplay bulle = bullesDanse.remove(id);
+            if (bulle != null) bulle.remove();
+        }
 
         boolean marche = avant != null && avant.getWorld() == maintenant.getWorld()
                 && Math.hypot(maintenant.getX() - avant.getX(), maintenant.getZ() - avant.getZ()) > 0.015;
@@ -606,7 +627,10 @@ public class Pigeons implements Listener {
 
             if (!modeleComplet(poule)) refaireModele(poule);   // modèle perdu (ex. /kill) : on le remet
             majHitbox(poule);
-            if (jukeboxProche(poule.getLocation())) danseJusqua.put(id, tick + 30);
+            if (jukeboxProche(poule.getLocation())) {
+                danseJusqua.put(id, Math.max(danseJusqua.getOrDefault(id, 0L), tick + 30));
+                danseDebut.putIfAbsent(id, tick);
+            }
             if (cfgBool("pigeons-roucoulement", true) && hasard.nextInt(14) == 0) son(poule, "roucoule", 0.8f);
             if (emotes.containsKey(id) || vols.containsKey(id)) continue;
 
@@ -749,7 +773,7 @@ public class Pigeons implements Listener {
         Location lieu = poule.getLocation().add(0, 0.6, 0);
         UUID id = poule.getUniqueId();
         finirEmote(poule);
-        long finDanse = tick + 20L * Math.max(1, cfgInt("pigeons-danse-secondes", 25));
+        long finDanse = tick + 20L * Math.max(1, cfgInt("pigeons-danse-secondes", 30));
 
         if (estApprivoise(poule)) {
             double max = poule.getAttribute(Attribute.MAX_HEALTH).getValue();
@@ -771,14 +795,36 @@ public class Pigeons implements Listener {
         }
     }
 
+    // Pendant le logobi, les paroles de pigeons-paroles défilent au-dessus de sa tête (une ligne tous les 8 temps)
+    private void majParoles(Chicken poule, long temps) {
+        if (temps % 8 != 0) return;
+        List<String> paroles = plugin.getConfig().getStringList("pigeons-paroles");
+        if (paroles.isEmpty()) return;
+        UUID id = poule.getUniqueId();
+        String ligne = paroles.get((int) ((temps / 8) % paroles.size()));
+        TextDisplay bulle = bullesDanse.get(id);
+        if (bulle == null || !bulle.isValid()) {
+            bulle = poule.getWorld().spawn(poule.getLocation(), TextDisplay.class, b -> {
+                b.setBillboard(Display.Billboard.CENTER);
+                b.setPersistent(false);
+                b.setTransformation(new Transformation(new Vector3f(0, 1.1f, 0), new Quaternionf(),
+                        new Vector3f(0.6f, 0.6f, 0.6f), new Quaternionf()));
+            });
+            poule.addPassenger(bulle);
+            bullesDanse.put(id, bulle);
+        }
+        bulle.text(texte(ligne));
+    }
+
     // Après une graine : ses pattes s'allongent, son hitbox grandit, et il danse le logobi
     private void devenirGeant(Chicken poule, long fin) {
         UUID id = poule.getUniqueId();
         danseJusqua.put(id, fin);
+        danseDebut.put(id, tick);
         geantJusqua.put(id, fin);
         majHitbox(poule);
         // sa musique (morceau original façon logobi, ~25 s) : elle le suit
-        poule.getWorld().playSound(poule, "berger:musique.logobi", SoundCategory.RECORDS, 1.5f, 1f);
+        jouer(poule, "berger:musique.logobi", SoundCategory.RECORDS, 1.5f, 1f);
     }
 
     @EventHandler(ignoreCancelled = true)
