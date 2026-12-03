@@ -869,6 +869,10 @@ public class Pigeons implements Listener {
         e.getDrops().clear();
         int plumes = ThreadLocalRandom.current().nextInt(0, 3);
         if (plumes > 0) e.getDrops().add(new ItemStack(Material.FEATHER, plumes));
+        // le CD « MONTAGEM GGEZ » tombe quand on tue un pigeon
+        if (plugin instanceof BergerMagique bm && ThreadLocalRandom.current().nextDouble() < cfgDouble("pigeons-cd-chance", 1.0)) {
+            e.getDrops().add(bm.creerCd());
+        }
         for (Entity passager : poule.getPassengers()) if (estModele(passager) || passager instanceof TextDisplay) passager.remove();
         oublier(poule.getUniqueId());
     }

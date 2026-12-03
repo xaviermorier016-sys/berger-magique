@@ -1290,7 +1290,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // CD « GGEZ » : clic droit sur un jukebox avec le CD = le jukebox joue MONTAGEM GGEZ.
     // Craft : 8 pépites de fer autour d'une redstone. Le CD reste dans ta main.
     // ------------------------------------------------------------------
-    private ItemStack creerCd() {
+    ItemStack creerCd() {
         ItemStack objet = new ItemStack(Material.PAPER);
         ItemMeta meta = objet.getItemMeta();
         meta.displayName(texte(getConfig().getString("cd-nom", "&dCD — MONTAGEM GGEZ")).decoration(TextDecoration.ITALIC, false));

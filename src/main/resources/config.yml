@@ -252,6 +252,7 @@ pigeons-hitbox: 0.6               # taille du hitbox normalement (1 = poule norm
 pigeons-hitbox-geant: 1.6         # taille du hitbox quand il a les pattes allongées
 pigeons-perchage: true            # se perche sur les barrières
 pigeons-roucoulement: true
+pigeons-cd-chance: 1.0           # chance que le CD « MONTAGEM GGEZ » tombe quand on tue un pigeon (1.0 = toujours)
 pigeons-emotes: true              # debout, allongé, griddy
 pigeons-emotes-chance: 0.02       # chance par seconde quand il ne fait rien (0.02 = environ 1 fois par minute)
 pigeons-chant: true
