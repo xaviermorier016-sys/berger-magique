@@ -177,13 +177,14 @@ maracas-fait-lacher-inventaire: true
 # permission berger.maracas.immunite le sont aussi.
 maracas-immunises: [Revix_007, Miulo95]
 maracas-cooldown-secondes: 10     # attente entre deux coups qui font danser
-# Clic droit sur un jukebox avec les maracas : il « joue » ces répliques (une toutes les 1,25 s)
-maracas-jukebox: true
-maracas-jukebox-paroles:
-  - "&aGG, fucking easy."
-  - "&c« Hey, don't say that. »"
-  - "&e« Really? »"
-  - "&aFucking easy."
+
+# ---------------------------------------------------------------------
+#  CD « MONTAGEM GGEZ »
+#  Craft : 8 pépites de fer autour d'une redstone (visible dans le livre de recettes).
+#  Clic droit sur un jukebox avec le CD : le jukebox joue le morceau en entier.
+# ---------------------------------------------------------------------
+cd-actif: true
+cd-nom: "&dCD — MONTAGEM GGEZ"
 
 # ---------------------------------------------------------------------
 #  Pack de ressources (textures des maracas et des pigeons)

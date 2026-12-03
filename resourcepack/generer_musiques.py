@@ -78,7 +78,8 @@ for k, (acc, u) in enumerate(accords):
         mixer(piste, t0 + U, guitare(hz(nn), int(U * SR * 0.9)), 0.18)                  # « pa »
 for u in range(total):
     mixer(piste, u * U, maraca(int(0.08 * SR)), 0.22 if u % 2 == 0 else 0.12)
-ecrire(f"{racine}/assets/berger/sounds/musique/cucaracha.ogg", piste)
+# (la Cucaracha jouée en jeu est maintenant la musique fournie : on n'écrase pas le fichier)
+# ecrire(f"{racine}/assets/berger/sounds/musique/cucaracha.ogg", piste)
 print("cucaracha :", round(len(piste) / SR, 2), "s")
 
 # ---------------- Petit air sifflé du pigeon (original)

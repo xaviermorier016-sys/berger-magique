@@ -118,6 +118,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleRecetteDuplicateur;
     private NamespacedKey cleRecetteMaracas;
     private NamespacedKey cleCoke;
+    private NamespacedKey cleCd;
+    private NamespacedKey cleRecetteCd;
     private final Map<UUID, Item> presseursPlaque = new HashMap<>();
     private byte[] packOctets;          // pack de ressources intégré au jar
     private byte[] packSha1;
@@ -151,6 +153,8 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cleRecetteDuplicateur = new NamespacedKey(this, "duplicateur_tnt_recette");
         cleRecetteMaracas = new NamespacedKey(this, "maracas_recette");
         cleCoke = new NamespacedKey(this, "coke");
+        cleCd = new NamespacedKey(this, "cd_ggez");
+        cleRecetteCd = new NamespacedKey(this, "cd_ggez_recette");
         cleRecetteCoke = new NamespacedKey(this, "coke_recette");
         cleBonusLance = new NamespacedKey(this, "bonus_lance");
 
@@ -166,6 +170,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         ajouterRecetteDuplicateur();
         ajouterRecetteCreatifTemp();
         ajouterRecetteCoke();
+        ajouterRecetteCd();
         getServer().getScheduler().runTaskTimer(this, this::majCombat, 20L, 20L);
         if (getConfig().getBoolean("canne-plaque-actif", true)) {
             getServer().getScheduler().runTaskTimer(this, this::majCannePlaque, 2L, 2L);
@@ -921,7 +926,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // ------------------------------------------------------------------
 
     // Durée de la musique de la Cucaracha (resourcepack : assets/berger/sounds/musique/cucaracha.ogg)
-    private static final long DUREE_CHANT_MS = 17000L;
+    private static final long DUREE_CHANT_MS = 163000L;   // la Cucaracha fournie dure 2 min 42
 
     // ------------------------------------------------------------------
     // Coke (objet de farce) : sucre + poudre de glowstone + redstone en ligne.
@@ -1065,6 +1070,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     @EventHandler
     public void onConnexion(PlayerJoinEvent e) {
         majVisibiliteRecettes(e.getPlayer());
+        if (getConfig().getBoolean("cd-actif", true)) e.getPlayer().discoverRecipe(cleRecetteCd);
         if (getConfig().getBoolean("coke-actif", true) && getConfig().getBoolean("coke-visible-livre", true)) {
             e.getPlayer().discoverRecipe(cleRecetteCoke);
         }
@@ -1239,13 +1245,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         Player joueur = e.getPlayer();
         if (!joueur.hasPermission("berger.maracas")) return;
 
-        // maracas mises dans un jukebox : « GG easy »
-        if (e.getAction() == Action.RIGHT_CLICK_BLOCK && e.getClickedBlock() != null
-                && e.getClickedBlock().getType() == Material.JUKEBOX && getConfig().getBoolean("maracas-jukebox", true)) {
-            jouerJukeboxMaracas(e.getClickedBlock());
-            return;
-        }
-
         long maintenant = System.currentTimeMillis();
         Long dernier = dernierChant.get(joueur.getUniqueId());
         if (dernier != null && maintenant - dernier < DUREE_CHANT_MS) return;
@@ -1285,9 +1284,44 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     }
 
     private final Map<Location, Long> dernierJukebox = new HashMap<>();
+    private final Map<UUID, Long> cucarachaJusqua = new HashMap<>();
 
-    // Le jukebox « joue » les maracas : petites fanfares + les répliques au-dessus du jukebox
-    private void jouerJukeboxMaracas(Block jukebox) {
+    // ------------------------------------------------------------------
+    // CD « GGEZ » : clic droit sur un jukebox avec le CD = le jukebox joue MONTAGEM GGEZ.
+    // Craft : 8 pépites de fer autour d'une redstone. Le CD reste dans ta main.
+    // ------------------------------------------------------------------
+    private ItemStack creerCd() {
+        ItemStack objet = new ItemStack(Material.PAPER);
+        ItemMeta meta = objet.getItemMeta();
+        meta.displayName(texte(getConfig().getString("cd-nom", "&dCD — MONTAGEM GGEZ")).decoration(TextDecoration.ITALIC, false));
+        meta.setItemModel(new NamespacedKey("berger", "cd_ggez"));
+        meta.setMaxStackSize(1);
+        meta.getPersistentDataContainer().set(cleCd, PersistentDataType.BYTE, (byte) 1);
+        objet.setItemMeta(meta);
+        return objet;
+    }
+
+    private boolean estCd(ItemStack objet) {
+        return objet != null && objet.hasItemMeta()
+                && objet.getItemMeta().getPersistentDataContainer().has(cleCd, PersistentDataType.BYTE);
+    }
+
+    private void ajouterRecetteCd() {
+        if (!getConfig().getBoolean("cd-actif", true)) return;
+        ShapedRecipe recette = new ShapedRecipe(cleRecetteCd, creerCd());
+        recette.shape("NNN", "NRN", "NNN");
+        recette.setIngredient('N', Material.IRON_NUGGET);
+        recette.setIngredient('R', Material.REDSTONE);
+        getServer().addRecipe(recette);
+    }
+
+    @EventHandler
+    public void onClicCd(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_BLOCK || !estCd(e.getItem())) return;
+        e.setCancelled(true);
+        if (e.getHand() != EquipmentSlot.HAND || e.getClickedBlock() == null) return;
+        if (e.getClickedBlock().getType() != Material.JUKEBOX) return;
+        Block jukebox = e.getClickedBlock();
         Location lieu = jukebox.getLocation();
         long maintenant = System.currentTimeMillis();
         Long dernier = dernierJukebox.get(lieu);
@@ -1295,32 +1329,35 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         dernierJukebox.put(lieu, maintenant);
         Location centre = lieu.clone().add(0.5, 1.0, 0.5);
         jukebox.getWorld().playSound(centre, "berger:musique.ggez", SoundCategory.RECORDS, 2.0f, 1.0f);
-        List<String> lignes = getConfig().getStringList("maracas-jukebox-paroles");
-        if (lignes.isEmpty()) lignes = List.of("&aGG, fucking easy.", "&c« Hey, don't say that. »", "&e« Really? »", "&aFucking easy.");
-        for (int i = 0; i < lignes.size(); i++) {
-            String ligne = lignes.get(i);
-            getServer().getScheduler().runTaskLater(this, () -> {
-                if (jukebox.getType() != Material.JUKEBOX) return;
-                TextDisplay bulle = jukebox.getWorld().spawn(centre.clone().add(0, 0.6, 0), TextDisplay.class, b -> {
-                    b.text(texte(ligne));
-                    b.setBillboard(Display.Billboard.CENTER);
-                    b.setPersistent(false);
-                });
-                jukebox.getWorld().spawnParticle(Particle.NOTE, centre.clone().add(0, 0.3, 0), 4, 0.3, 0.2, 0.3, 1.0);
-                getServer().getScheduler().runTaskLater(this, bulle::remove, 24L);
-            }, i * 25L);
-        }
+        e.getPlayer().sendActionBar(texte("&dLecture : MONTAGEM GGEZ"));
+        BukkitTask[] tache = new BukkitTask[1];
+        long[] restant = {98000 / 50 / 10};
+        tache[0] = getServer().getScheduler().runTaskTimer(this, () -> {
+            if (restant[0]-- <= 0 || jukebox.getType() != Material.JUKEBOX) {
+                tache[0].cancel();
+                return;
+            }
+            jukebox.getWorld().spawnParticle(Particle.NOTE, centre.clone().add(0, 0.3, 0), 1, 0.3, 0.2, 0.3, 1.0);
+        }, 0L, 10L);
     }
 
-    // Joue la vraie musique de la Cucaracha (pack de ressources) : elle suit le joueur ou le mob
+    // Joue la Cucaracha (musique fournie, en entier) : elle suit le joueur ou le mob.
+    // Pas relancée sur quelqu'un qui l'a déjà en cours.
     private void jouerCucaracha(LivingEntity cible) {
+        long maintenant = System.currentTimeMillis();
+        Long fin = cucarachaJusqua.get(cible.getUniqueId());
+        if (fin != null && maintenant < fin) return;
+        cucarachaJusqua.put(cible.getUniqueId(), maintenant + DUREE_CHANT_MS);
         cible.getWorld().playSound(cible, "berger:musique.cucaracha", SoundCategory.RECORDS, 2.0f, 1.0f);
-        for (long t = 0; t < DUREE_CHANT_MS / 50; t += 5) {
-            getServer().getScheduler().runTaskLater(this, () -> {
-                if (!cible.isValid()) return;
-                cible.getWorld().spawnParticle(Particle.NOTE, cible.getLocation().add(0, 2.2, 0), 1, 0.3, 0.2, 0.3, 1.0);
-            }, t);
-        }
+        BukkitTask[] tache = new BukkitTask[1];
+        long[] restant = {DUREE_CHANT_MS / 50 / 5};
+        tache[0] = getServer().getScheduler().runTaskTimer(this, () -> {
+            if (restant[0]-- <= 0 || !cible.isValid()) {
+                tache[0].cancel();
+                return;
+            }
+            cible.getWorld().spawnParticle(Particle.NOTE, cible.getLocation().add(0, 2.2, 0), 1, 0.3, 0.2, 0.3, 1.0);
+        }, 0L, 5L);
     }
 
     // Tout l'inventaire (armure, main gauche comprises) ou tout l'équipement du mob tombe par terre
