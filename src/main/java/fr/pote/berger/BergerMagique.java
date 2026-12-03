@@ -1291,7 +1291,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         Location lieu = jukebox.getLocation();
         long maintenant = System.currentTimeMillis();
         Long dernier = dernierJukebox.get(lieu);
-        if (dernier != null && maintenant - dernier < 6000) return;
+        if (dernier != null && maintenant - dernier < 98000) return;   // le morceau dure ~1 min 37
         dernierJukebox.put(lieu, maintenant);
         Location centre = lieu.clone().add(0.5, 1.0, 0.5);
         jukebox.getWorld().playSound(centre, "berger:musique.ggez", SoundCategory.RECORDS, 2.0f, 1.0f);

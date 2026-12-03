@@ -95,14 +95,7 @@ for nom, d in air:
 ecrire(f"{racine}/assets/berger/sounds/pigeon/chant.ogg", p)
 print("chant :", round(len(p) / SR, 2), "s")
 
-# ---------------- Maracas dans un jukebox : 4 petites fanfares « wah-wah » (une par réplique)
-g = np.zeros(int(5.6 * SR))
-for k, (n1, n2) in enumerate([("C5", "G5"), ("Bb4", "F5"), ("G4", "D5"), ("C5", "C6")]):
-    t0 = k * 1.25
-    mixer(g, t0, trompette(hz(n1), int(0.18 * SR)), 0.5)
-    mixer(g, t0 + 0.2, trompette(hz(n2), int(0.45 * SR)), 0.6)
-    mixer(g, t0, maraca(int(0.08 * SR)), 0.3); mixer(g, t0 + 0.2, maraca(int(0.08 * SR)), 0.3)
-ecrire(f"{racine}/assets/berger/sounds/musique/ggez.ogg", g)
+# (Maracas dans un jukebox : musique fournie, assets/berger/sounds/musique/ggez.ogg — pas générée ici)
 
 # ---------------- Morceau original façon coupé-décalé / logobi (~30 s) pour la danse du pigeon
 BPM = 400 / 3; B = 60 / BPM; S16 = B / 4   # 1 temps = 9 ticks (calé sur la danse)
@@ -147,6 +140,6 @@ fichier = f"{racine}/assets/berger/sounds.json"
 d = json.load(open(fichier)) if os.path.exists(fichier) else {}
 d["pigeon.chant"] = {"sounds": ["berger:pigeon/chant"]}
 d["musique.logobi"] = {"sounds": [{"name": "berger:musique/pigeon_danse", "stream": True}]}   # musique fournie (2 fois, ~30 s)
-d["musique.ggez"] = {"sounds": ["berger:musique/ggez"]}
+d["musique.ggez"] = {"sounds": [{"name": "berger:musique/ggez", "stream": True}]}   # musique fournie
 d["musique.cucaracha"] = {"sounds": [{"name": "berger:musique/cucaracha", "stream": True}]}
 json.dump(d, open(fichier, "w"), indent=1)

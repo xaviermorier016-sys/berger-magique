@@ -42,7 +42,10 @@
  },
  "musique.ggez": {
   "sounds": [
-   "berger:musique/ggez"
+   {
+    "name": "berger:musique/ggez",
+    "stream": true
+   }
   ]
  },
  "musique.cucaracha": {
