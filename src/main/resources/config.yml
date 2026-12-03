@@ -258,9 +258,9 @@ pigeons-chant-chance: 0.008       # chance par seconde (0.008 = environ 1 fois t
 # Ce qu'il dit dans sa bulle quand il chante (une ligne au hasard, codes couleur avec &).
 # Mets tes propres phrases ici.
 pigeons-paroles:
-  - "&e♪ Rou-rou-rouuu ♪"
-  - "&e♪ Des graines, des graines, encore des graines ♪"
-  - "&e♪ Le roi du toit, c'est moi ♪"
+  - "&e♪ j'ai pas peur de l'enfer ♪"
+  - "&e♪ le pacte et intacte a part allah qui peut m'arrêter ♪"
+  - "&e♪ le sheitanne c'est moi et si ta mère et pas d'accord rappelle lui j'ai son of ♪"
 # Réglages du modèle (seulement si le pigeon flotte, s'enfonce ou regarde à l'envers) :
 pigeons-modele-hauteur: -0.2      # monter/descendre le modèle (en blocs)
 pigeons-modele-taille: 1.0
