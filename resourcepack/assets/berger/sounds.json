@@ -38,5 +38,13 @@
   "sounds": [
    "berger:musique/ggez"
   ]
+ },
+ "musique.logobi": {
+  "sounds": [
+   {
+    "name": "berger:musique/logobi",
+    "stream": true
+   }
+  ]
  }
 }

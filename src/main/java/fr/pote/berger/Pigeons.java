@@ -559,11 +559,25 @@ public class Pigeons implements Listener {
         // le logobi : les épaules (les ailes) qui bougent en rythme, la tête qui pique
         Long finDanse = danseJusqua.get(id);
         if (finDanse != null && tick < finDanse) {
+            // le logobi change de pas toutes les 4 secondes
+            int style = (int) (((finDanse - tick) / 80) % 3);
             int k = (int) ((tick / 3) % 4);
-            Pose p = switch (k) {
-                case 0 -> new Pose(5, 12, 14, 0.03f, 0.05f, 0, true, jambes, 28);
-                case 2 -> new Pose(5, -12, -14, 0.03f, 0.05f, 0, true, jambes, 28);
-                default -> new Pose(0, 0, 0, 0, -0.02f, 0, true, jambes, 4);
+            Pose p = switch (style) {
+                case 0 -> switch (k) {     // les épaules
+                    case 0 -> new Pose(5, 12, 14, 0.03f, 0.05f, 0, true, jambes, 28);
+                    case 2 -> new Pose(5, -12, -14, 0.03f, 0.05f, 0, true, jambes, 28);
+                    default -> new Pose(0, 0, 0, 0, -0.02f, 0, true, jambes, 4);
+                };
+                case 1 -> switch (k) {     // il sautille en tournant, ailes ouvertes
+                    case 0 -> new Pose(8, 30, 0, 0.1f, 0.03f, 0, true, jambes, 45);
+                    case 2 -> new Pose(8, -30, 0, 0.1f, 0.03f, 0, true, jambes, 45);
+                    default -> new Pose(-4, 0, 0, 0, 0, 0, true, jambes, 15);
+                };
+                default -> switch (k) {    // la tête qui pique en rythme, le corps qui balance
+                    case 0 -> new Pose(-10, 0, 8, 0, 0.1f, -0.02f, true, jambes, 20);
+                    case 2 -> new Pose(-10, 0, -8, 0, 0.1f, -0.02f, true, jambes, 20);
+                    default -> new Pose(10, 0, 0, 0.04f, -0.03f, 0.02f, true, jambes, 6);
+                };
             };
             appliquerPose(poule, p, 3);
             return;
@@ -735,7 +749,7 @@ public class Pigeons implements Listener {
         Location lieu = poule.getLocation().add(0, 0.6, 0);
         UUID id = poule.getUniqueId();
         finirEmote(poule);
-        long finDanse = tick + 20L * Math.max(1, cfgInt("pigeons-danse-secondes", 6));
+        long finDanse = tick + 20L * Math.max(1, cfgInt("pigeons-danse-secondes", 25));
 
         if (estApprivoise(poule)) {
             double max = poule.getAttribute(Attribute.MAX_HEALTH).getValue();
@@ -763,6 +777,8 @@ public class Pigeons implements Listener {
         danseJusqua.put(id, fin);
         geantJusqua.put(id, fin);
         majHitbox(poule);
+        // sa musique (morceau original façon logobi, ~25 s) : elle le suit
+        poule.getWorld().playSound(poule, "berger:musique.logobi", SoundCategory.RECORDS, 1.5f, 1f);
     }
 
     @EventHandler(ignoreCancelled = true)

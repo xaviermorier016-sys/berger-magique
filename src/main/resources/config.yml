@@ -245,7 +245,7 @@ pigeons-groupe: 2                 # combien apparaissent ensemble
 pigeons-max-autour: 4             # pas plus que ça dans un rayon de 64 blocs autour d'un joueur
 pigeons-rayon-disparition: 96     # les pigeons SAUVAGES plus loin que ça de tout joueur sont retirés
 pigeons-chance-apprivoisement: 1.0   # 1.0 = une seule graine suffit
-pigeons-danse-secondes: 6         # graine donnée : pattes allongées + logobi pendant X secondes
+pigeons-danse-secondes: 25        # graine donnée : pattes allongées + logobi (avec sa musique, ~25 s)
 pigeons-jambes-geant: 4.0         # longueur des pattes quand il est nourri (1 = normal)
 pigeons-hitbox: 0.6               # taille du hitbox normalement (1 = poule normale)
 pigeons-hitbox-geant: 1.6         # taille du hitbox quand il a les pattes allongées

@@ -104,10 +104,49 @@ for k, (n1, n2) in enumerate([("C5", "G5"), ("Bb4", "F5"), ("G4", "D5"), ("C5", 
     mixer(g, t0, maraca(int(0.08 * SR)), 0.3); mixer(g, t0 + 0.2, maraca(int(0.08 * SR)), 0.3)
 ecrire(f"{racine}/assets/berger/sounds/musique/ggez.ogg", g)
 
+# ---------------- Morceau original façon coupé-décalé / logobi (~25 s) pour la danse du pigeon
+BPM = 128; B = 60 / BPM; S16 = B / 4
+mesures = 13
+lg = np.zeros(int((mesures * 4 * B + 1.5) * SR))
+def kick(n=int(0.25 * SR)):
+    t = np.arange(n) / SR; f = 50 + 90 * np.exp(-t * 35)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 9)
+def clap(n=int(0.18 * SR)):
+    t = np.arange(n) / SR; x = rng.normal(0, 1, n); x = x - np.convolve(x, np.ones(6) / 6, mode="same")
+    return x * (np.exp(-t * 30) + 0.5 * np.exp(-((t - 0.012) * 400) ** 2))
+def tam(f, n=int(0.2 * SR)):   # percussion type djembé / tama
+    t = np.arange(n) / SR; ff = f * (1 + 0.5 * np.exp(-t * 40))
+    return np.sin(2 * np.pi * np.cumsum(ff) / SR) * np.exp(-t * 18) + 0.15 * rng.normal(0, 1, n) * np.exp(-t * 60)
+def synth(f, n):
+    t = np.arange(n) / SR; ph = 2 * np.pi * f * t
+    x = np.sign(np.sin(ph)) * 0.4 + 0.6 * ((ph / np.pi) % 2 - 1)
+    return np.convolve(x, np.ones(5) / 5, mode="same") * env(n, 0.005, 0.03, 0.6)
+basse_motif = ["A2", None, "A2", "C3", None, "A2", "G2", None, "A2", None, "E2", "G2", None, "A2", "C3", "D3"]
+riff = ["A4", None, "C5", "A4", "E5", None, "D5", "C5", "A4", None, "G4", "A4", None, "C5", "D5", None,
+        "E5", None, "G5", "E5", "D5", None, "C5", "A4", "C5", None, "D5", "C5", None, "A4", "G4", None]
+djembe = [1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1]
+for m in range(mesures):
+    t0 = m * 4 * B
+    for b in range(4):
+        mixer(lg, t0 + b * B, kick(), 0.9)
+        if b % 2 == 1: mixer(lg, t0 + b * B, clap(), 0.45)
+    for k in range(16):
+        tk = t0 + k * S16
+        mixer(lg, tk, maraca(int(0.06 * SR)), 0.18 if k % 2 else 0.1)
+        if djembe[k] and m >= 1: mixer(lg, tk, tam(220 if k % 3 else 330), 0.3)
+        nb = basse_motif[k]
+        if nb: mixer(lg, tk, basse(hz(nb), int(S16 * SR * 1.6)), 0.6)
+        if m >= 2 and m < mesures - 1:
+            nr = riff[(m % 2) * 16 + k]
+            if nr: mixer(lg, tk, synth(hz(nr), int(S16 * SR * 0.9)), 0.28)
+ecrire(f"{racine}/assets/berger/sounds/musique/logobi.ogg", lg)
+print("logobi :", round(len(lg) / SR, 2), "s")
+
 # sounds.json : on ajoute nos entrées sans toucher aux autres
 fichier = f"{racine}/assets/berger/sounds.json"
 d = json.load(open(fichier)) if os.path.exists(fichier) else {}
 d["pigeon.chant"] = {"sounds": ["berger:pigeon/chant"]}
+d["musique.logobi"] = {"sounds": [{"name": "berger:musique/logobi", "stream": True}]}
 d["musique.ggez"] = {"sounds": ["berger:musique/ggez"]}
 d["musique.cucaracha"] = {"sounds": [{"name": "berger:musique/cucaracha", "stream": True}]}
 json.dump(d, open(fichier, "w"), indent=1)
