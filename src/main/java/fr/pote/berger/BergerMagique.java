@@ -113,8 +113,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleRecetteCanon;
     private NamespacedKey cleMaracas;
     private NamespacedKey cleDuplicateur;
-    private NamespacedKey cleCreatifTemp;
-    private NamespacedKey cleRecetteCreatifTemp;
     private NamespacedKey cleRecetteDuplicateur;
     private NamespacedKey cleRecetteMaracas;
     private NamespacedKey cleCoke;
@@ -129,7 +127,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     private NamespacedKey cleBonusLance;
     private final Set<UUID> jabArme = new HashSet<>();
     private final Map<UUID, BukkitTask> expirationsJab = new HashMap<>();
-    private final Map<UUID, BukkitTask> expirationsCreatifTemp = new HashMap<>();
     private final Map<UUID, Long> dernierChant = new HashMap<>();
     private final Map<UUID, Long> dernierMaracas = new HashMap<>();
     private final Map<UUID, Long> enCombatJusqua = new HashMap<>();
@@ -148,8 +145,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         cleRecetteCanon = new NamespacedKey(this, "orbital_strike_cannon");
         cleMaracas = new NamespacedKey(this, "maracas");
         cleDuplicateur = new NamespacedKey(this, "duplicateur_tnt");
-        cleCreatifTemp = new NamespacedKey(this, "creatif_temporaire");
-        cleRecetteCreatifTemp = new NamespacedKey(this, "creatif_temporaire_recette");
         cleRecetteDuplicateur = new NamespacedKey(this, "duplicateur_tnt_recette");
         cleRecetteMaracas = new NamespacedKey(this, "maracas_recette");
         cleCoke = new NamespacedKey(this, "coke");
@@ -168,7 +163,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         ajouterRecetteCanon();
         ajouterRecetteMaracas();
         ajouterRecetteDuplicateur();
-        ajouterRecetteCreatifTemp();
         ajouterRecetteCoke();
         ajouterRecetteCd();
         getServer().getScheduler().runTaskTimer(this, this::majCombat, 20L, 20L);
@@ -456,8 +450,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
         retirerPresseur(id);
         Long fin = enCombatJusqua.remove(id);
         retirerBonusLance(joueur);
-        BukkitTask tacheCreatif = expirationsCreatifTemp.remove(id);
-        if (tacheCreatif != null) tacheCreatif.cancel();
 
         boolean enCombat = fin != null && fin > System.currentTimeMillis();
         if (enCombat && getConfig().getBoolean("anti-deco-combat", true) && !getServer().isStopping()) {
@@ -851,77 +843,6 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     }
 
     // ------------------------------------------------------------------
-    // Créatif temporaire : 9 blocs de netherite à la table de craft.
-    // Clic droit : passe en créatif pendant 1 minute, puis repasse en survie tout seul.
-    // L'objet se casse (se consomme) à l'utilisation.
-    // ------------------------------------------------------------------
-
-    private ItemStack creerCreatifTemp() {
-        ItemStack objet = new ItemStack(Material.NETHERITE_INGOT);
-        ItemMeta meta = objet.getItemMeta();
-        meta.displayName(texte(getConfig().getString("creatif-temp-nom", "&bCréatif temporaire"))
-                .decoration(TextDecoration.ITALIC, false));
-        meta.getPersistentDataContainer().set(cleCreatifTemp, PersistentDataType.BYTE, (byte) 1);
-        objet.setItemMeta(meta);
-        return objet;
-    }
-
-    private boolean estCreatifTemp(ItemStack objet) {
-        return objet != null && objet.hasItemMeta()
-                && objet.getItemMeta().getPersistentDataContainer().has(cleCreatifTemp, PersistentDataType.BYTE);
-    }
-
-    // Recette : 9 blocs de netherite (remplit toute la table de craft)
-    private void ajouterRecetteCreatifTemp() {
-        if (!getConfig().getBoolean("crafts-actifs", false)) return;
-        if (!getConfig().getBoolean("creatif-temp-actif", true)) return;
-        ShapedRecipe recette = new ShapedRecipe(cleRecetteCreatifTemp, creerCreatifTemp());
-        recette.shape("NNN", "NNN", "NNN");
-        recette.setIngredient('N', Material.NETHERITE_BLOCK);
-        getServer().addRecipe(recette);
-    }
-
-    @EventHandler
-    public void onClicCreatifTemp(PlayerInteractEvent e) {
-        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
-        if (e.getHand() != EquipmentSlot.HAND) return;
-        ItemStack objet = e.getItem();
-        if (!estCreatifTemp(objet)) return;
-
-        e.setCancelled(true);
-        Player joueur = e.getPlayer();
-        if (!joueur.hasPermission("berger.creatiftemp")) return;
-        if (!getConfig().getBoolean("creatif-temp-actif", true)) return;
-
-        UUID id = joueur.getUniqueId();
-        if (expirationsCreatifTemp.containsKey(id)) {
-            joueur.sendMessage(rouge("Tu es déjà en créatif temporaire."));
-            return;
-        }
-
-        // L'objet se casse (se consomme)
-        objet.setAmount(objet.getAmount() - 1);
-
-        GameMode avant = joueur.getGameMode();
-        joueur.setGameMode(GameMode.CREATIVE);
-        joueur.sendMessage(Component.text("Créatif activé pour 1 minute.", NamedTextColor.AQUA));
-        joueur.playSound(joueur.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.6f);
-
-        int secondes = Math.max(1, getConfig().getInt("creatif-temp-duree-secondes", 60));
-        BukkitTask tache = getServer().getScheduler().runTaskLater(this, () -> {
-            expirationsCreatifTemp.remove(id);
-            if (!joueur.isOnline()) return;
-            // On ne force le retour en survie que si le joueur n'a pas changé de mode lui-même
-            // (un admin resté en créatif par ses propres moyens n'est pas remis en survie de force)
-            if (joueur.getGameMode() == GameMode.CREATIVE) {
-                joueur.setGameMode(avant == GameMode.CREATIVE ? GameMode.SURVIVAL : avant);
-                joueur.sendMessage(Component.text("Retour en survie.", NamedTextColor.GRAY));
-            }
-        }, 20L * secondes);
-        expirationsCreatifTemp.put(id, tache);
-    }
-
-    // ------------------------------------------------------------------
     // Maracas (sculk sensor + bâton) : chantent « La Cucaracha » et font danser l'adversaire
     // ------------------------------------------------------------------
 
@@ -1048,7 +969,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     // (recettes-visibles-livre: false), mais restent fabricables en posant les objets à la main
     private void majVisibiliteRecettes(Player joueur) {
         boolean visibles = getConfig().getBoolean("recettes-visibles-livre", false);
-        for (NamespacedKey cle : new NamespacedKey[]{cleRecetteCanon, cleRecetteMaracas, cleRecetteDuplicateur, cleRecetteCreatifTemp}) {
+        for (NamespacedKey cle : new NamespacedKey[]{cleRecetteCanon, cleRecetteMaracas, cleRecetteDuplicateur}) {
             if (visibles) {
                 joueur.discoverRecipe(cle);
             } else {
@@ -1061,7 +982,7 @@ public class BergerMagique extends JavaPlugin implements Listener, CommandExecut
     @EventHandler
     public void onDecouverteRecette(PlayerRecipeDiscoverEvent e) {
         NamespacedKey cle = e.getRecipe();
-        if ((cle.equals(cleRecetteCanon) || cle.equals(cleRecetteMaracas) || cle.equals(cleRecetteDuplicateur) || cle.equals(cleRecetteCreatifTemp))
+        if ((cle.equals(cleRecetteCanon) || cle.equals(cleRecetteMaracas) || cle.equals(cleRecetteDuplicateur))
                 && !getConfig().getBoolean("recettes-visibles-livre", false)) {
             e.setCancelled(true);
         }

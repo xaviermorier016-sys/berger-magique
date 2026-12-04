@@ -203,13 +203,6 @@ pack-port: 25566
 pack-adresse: ""                  # vide = l'adresse que le joueur a tapée pour se connecter
 
 # ---------------------------------------------------------------------
-#  papapalalala j'ai une question a vous poser est ce que je dois art tiktok
-# ---------------------------------------------------------------------
-creatif-temp-actif: true
-creatif-temp-nom: "&bYinouf"
-creatif-temp-duree-secondes: 60
-
-# ---------------------------------------------------------------------
 #  Message troll
 # ---------------------------------------------------------------------
 troll-actif: true

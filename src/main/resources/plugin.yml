@@ -7,9 +7,6 @@ commands:
     description: Affiche l'état du Nether et de l'End, ou les verrouille pour une durée (admin)
     usage: /cooldown <nether|end> <durée|off>
 permissions:
-  berger.creatiftemp:
-    description: Permet d'utiliser l'objet Créatif temporaire
-    default: true
   berger.duplicateur:
     description: Permet d'utiliser le duplicateur de TNT
     default: true
